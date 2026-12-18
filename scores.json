@@ -12,29 +12,11 @@
     "total": 25,
     "rows": [
       {
-        "id": "52da65ec-ac9f-4888-8c7c-4906fe42444f",
-        "score": 998,
-        "at": 1797607424256,
-        "source": "Reader",
-        "photo": "captures/52da65ec-ac9f-4888-8c7c-4906fe42444f.jpg",
-        "dailyRecord": true,
-        "allTimeRecord": true
-      },
-      {
         "id": "44e689ef-885c-4dc4-a435-dd3c781d4883",
-        "score": 886,
+        "score": 906,
         "at": 1797608214287,
         "source": "Reader",
         "photo": "captures/44e689ef-885c-4dc4-a435-dd3c781d4883.jpg",
-        "dailyRecord": false,
-        "allTimeRecord": false
-      },
-      {
-        "id": "3a6b6bde-6741-4bd9-88e4-d5a320c382d1",
-        "score": 882,
-        "at": 1797607259560,
-        "source": "Reader",
-        "photo": "captures/3a6b6bde-6741-4bd9-88e4-d5a320c382d1.jpg",
         "dailyRecord": true,
         "allTimeRecord": true
       },
@@ -49,7 +31,7 @@
       },
       {
         "id": "a8e782f7-6053-4bbb-95a9-d015c2c8a6af",
-        "score": 858,
+        "score": 850,
         "at": 1797608234435,
         "source": "Reader",
         "photo": "captures/a8e782f7-6053-4bbb-95a9-d015c2c8a6af.jpg",
@@ -117,6 +99,15 @@
         "allTimeRecord": false
       },
       {
+        "id": "3a6b6bde-6741-4bd9-88e4-d5a320c382d1",
+        "score": 692,
+        "at": 1797607259560,
+        "source": "Reader",
+        "photo": "captures/3a6b6bde-6741-4bd9-88e4-d5a320c382d1.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
         "id": "b88e42d1-debd-4448-a2a4-e27127c92666",
         "score": 652,
         "at": 1797607869414,
@@ -145,10 +136,19 @@
       },
       {
         "id": "fb1b52b3-bd91-42c5-8b59-7f19cdede141",
-        "score": 638,
+        "score": 639,
         "at": 1797607529371,
         "source": "Reader",
         "photo": "captures/fb1b52b3-bd91-42c5-8b59-7f19cdede141.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
+        "id": "52da65ec-ac9f-4888-8c7c-4906fe42444f",
+        "score": 599,
+        "at": 1797607424256,
+        "source": "Reader",
+        "photo": "captures/52da65ec-ac9f-4888-8c7c-4906fe42444f.jpg",
         "dailyRecord": false,
         "allTimeRecord": false
       },
@@ -214,7 +214,7 @@
       },
       {
         "id": "036c0fa7-1b1a-4841-a98e-301b637f0e9f",
-        "score": 18,
+        "score": 19,
         "at": 1797607309851,
         "source": "Reader",
         "photo": "captures/036c0fa7-1b1a-4841-a98e-301b637f0e9f.jpg",
@@ -236,29 +236,11 @@
     "total": 25,
     "rows": [
       {
-        "id": "52da65ec-ac9f-4888-8c7c-4906fe42444f",
-        "score": 998,
-        "at": 1797607424256,
-        "source": "Reader",
-        "photo": "captures/52da65ec-ac9f-4888-8c7c-4906fe42444f.jpg",
-        "dailyRecord": true,
-        "allTimeRecord": true
-      },
-      {
         "id": "44e689ef-885c-4dc4-a435-dd3c781d4883",
-        "score": 886,
+        "score": 906,
         "at": 1797608214287,
         "source": "Reader",
         "photo": "captures/44e689ef-885c-4dc4-a435-dd3c781d4883.jpg",
-        "dailyRecord": false,
-        "allTimeRecord": false
-      },
-      {
-        "id": "3a6b6bde-6741-4bd9-88e4-d5a320c382d1",
-        "score": 882,
-        "at": 1797607259560,
-        "source": "Reader",
-        "photo": "captures/3a6b6bde-6741-4bd9-88e4-d5a320c382d1.jpg",
         "dailyRecord": true,
         "allTimeRecord": true
       },
@@ -273,7 +255,7 @@
       },
       {
         "id": "a8e782f7-6053-4bbb-95a9-d015c2c8a6af",
-        "score": 858,
+        "score": 850,
         "at": 1797608234435,
         "source": "Reader",
         "photo": "captures/a8e782f7-6053-4bbb-95a9-d015c2c8a6af.jpg",
@@ -341,6 +323,15 @@
         "allTimeRecord": false
       },
       {
+        "id": "3a6b6bde-6741-4bd9-88e4-d5a320c382d1",
+        "score": 692,
+        "at": 1797607259560,
+        "source": "Reader",
+        "photo": "captures/3a6b6bde-6741-4bd9-88e4-d5a320c382d1.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
         "id": "b88e42d1-debd-4448-a2a4-e27127c92666",
         "score": 652,
         "at": 1797607869414,
@@ -369,10 +360,19 @@
       },
       {
         "id": "fb1b52b3-bd91-42c5-8b59-7f19cdede141",
-        "score": 638,
+        "score": 639,
         "at": 1797607529371,
         "source": "Reader",
         "photo": "captures/fb1b52b3-bd91-42c5-8b59-7f19cdede141.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
+        "id": "52da65ec-ac9f-4888-8c7c-4906fe42444f",
+        "score": 599,
+        "at": 1797607424256,
+        "source": "Reader",
+        "photo": "captures/52da65ec-ac9f-4888-8c7c-4906fe42444f.jpg",
         "dailyRecord": false,
         "allTimeRecord": false
       },
@@ -438,7 +438,7 @@
       },
       {
         "id": "036c0fa7-1b1a-4841-a98e-301b637f0e9f",
-        "score": 18,
+        "score": 19,
         "at": 1797607309851,
         "source": "Reader",
         "photo": "captures/036c0fa7-1b1a-4841-a98e-301b637f0e9f.jpg",
