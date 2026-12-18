@@ -317,17 +317,22 @@ def record(db, score, at, player, box=None):
     day=session_start(dt.datetime.fromtimestamp(at/1000,ICT))
     start=int(day.timestamp()*1000)
     with db:
-        daily=db.execute('SELECT max(score) FROM hits WHERE at>=?',(start,)).fetchone()[0] or 0
         key=str(uuid.uuid4())
-        if score>daily and player is not None:
-            best=db.execute('SELECT max(score) FROM hits').fetchone()[0] or 0
+        if player is not None:
             try:
                 jpeg=player_jpeg(player,box)
             except (cv2.error,AttributeError,OSError):
                 logging.exception('Capture failed, keeping score')
                 jpeg=None
             if jpeg:
-                db.execute('INSERT INTO captures VALUES(?,?,?)',(key,int(score>best),jpeg))
+                # Keep the existing historic values (0 daily, 1 all-time).
+                # A non-record photo uses -1, including ties.
+                level=-1
+                if not db.execute('SELECT 1 FROM hits WHERE at>=? AND score>=? LIMIT 1',
+                                  (start,score)).fetchone():
+                    level=int(not db.execute('SELECT 1 FROM hits WHERE score>=? LIMIT 1',
+                                             (score,)).fetchone())
+                db.execute('INSERT INTO captures VALUES(?,?,?)',(key,level,jpeg))
         db.execute('INSERT INTO hits VALUES(?,?,?)',(key,score,at))
     return key
 
@@ -449,7 +454,7 @@ def snapshot(db,now,machine=None):
         rows=db.execute('SELECT hits.id,score,at,historic FROM hits LEFT JOIN captures USING(id) WHERE at>=? ORDER BY score DESC,at,hits.id LIMIT 50',(start,))
         return dict(total=db.execute('SELECT count(*) FROM hits WHERE at>=?',(start,)).fetchone()[0],
                     rows=[dict(id=i,score=s,at=t,source='Reader',**(
-                        dict(photo=f'captures/{i}.jpg',dailyRecord=True,allTimeRecord=bool(h))
+                        dict(photo=f'captures/{i}.jpg',dailyRecord=h>=0,allTimeRecord=h==1)
                         if h is not None else {})) for i,s,t,h in rows])
     status = machine.status(now.timestamp()) if machine else dict(state='unknown', observedAt=None)
     cam=db.execute('SELECT at FROM camera WHERE slot=1').fetchone()
@@ -666,7 +671,7 @@ def main():
     parser.add_argument('--backend', choices=['auto','streamlink','yt-dlp'], default='auto',
                         help='YouTube reader (auto tries Streamlink then yt-dlp)')
     parser.add_argument('--push',action='store_true')
-    parser.add_argument('--no-photos',action='store_true',help='Disable new record and hourly captures')
+    parser.add_argument('--no-photos',action='store_true',help='Disable new punch and machine photos')
     parser.add_argument('--probe',action='store_true',help='Only inspect frames and save local crop')
     parser.add_argument('--source',default=URL)
     parser.add_argument('--scan',action='store_true',help='Use the original red cluster search instead of calibrated digit positions')

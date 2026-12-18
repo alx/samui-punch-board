@@ -82,15 +82,15 @@ Run on the collector host using a full 16:9 screenshot with a verified final sco
 
     .venv/bin/python recover.py screenshot.webp 882 '2026-12-18 21:21:02'
 
-## Machine availability and record photos
+## Machine availability and punch photos
 
 The collector samples the fixed machine crop once per second. Closing an open machine requires 30 consecutive observations of textured blue fabric. At startup six are sufficient. Recognizable digits or the uncovered illuminated panel over three samples indicate an open machine, including a zero display. An unreadable view eventually becomes unknown. This heuristic can be fooled by lighting or changing camera angles. A missing video signal does not count as a closure.
 
 The JSON machine object has a state of closed, open or unknown and observedAt in Unix milliseconds. The collector reports changes on its next publish cycle and refreshes the observation about every ten minutes. The website ignores observations older than twenty minutes. Rankings stay visible through closures.
 
-A strict daily or all-time high saves one JPEG of the player area from the frame that confirms the stable final score. Existing photos taken before confirmation are preserved. The daily and all-time boards share the image when the same punch sets both records. Select a thumbnail to enlarge it. Earlier records keep their photos in SQLite and the captures directory even after leaving the top 50. Ties and ordinary scores do not create photos. Pre-upgrade punches have no images.
+Every confirmed punch, including ties and lower scores, saves one JPEG of the player area from the frame confirming the final score. Both boards share the same photo. Only a strictly higher score earns a record flag. Select a thumbnail to enlarge it. Earlier photos remain unchanged. Scores without an existing photo cannot be backfilled automatically. All captures remain in SQLite and the captures directory even after leaving the top 50, so storage grows with every punch. If image processing fails, the score is still recorded.
 
-Record images are public on GitHub Pages and remain in Git history. Automatic blur covers detected frontal and profile faces but may miss faces, bystanders and other identifying details. Append --no-photos to OPTIONS in .state/options and restart the service to disable future captures. Only the current player frame is retained for capture. Back up .state/scores.db including its captures table.
+Punch images are public on GitHub Pages and remain in Git history. Automatic blur covers detected frontal and profile faces but may miss faces, bystanders and other identifying details. Append --no-photos to OPTIONS in .state/options and restart the service to disable future captures. Only the current player frame is retained for capture. Back up .state/scores.db including its captures table.
 
 When updating a running installation after website changes, stop punch-board, fast-forward both the main checkout and the nested site/ gh-pages checkout, install requirements.txt, then restart. OpenCV 4.x runs the bundled YuNet model locally.
 
@@ -104,4 +104,4 @@ The camera credit links to [The Real Samui Webcam](https://www.youtube.com/@TheR
 
 The [OpenCV Zoo YuNet model](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) is included in models/ under its [MIT license](models/LICENSE). The collector verifies the March 2023 ONNX file against its SHA-256 before use. No extra model download is needed. A missing or corrupt detector skips new images while retaining scores.
 
-Hourly and record photos use a 0.90 confidence threshold and compact oval masks. The collector preserves the configured --box or the recognized LED box from the matching frame. Keep calibration tight. Face detection can miss small, obscured or side-facing subjects, and anyone crossing the protected display area may remain visible. The first new frame after upgrading replaces the previous camera still. Existing record photos and Git history are unchanged.
+Hourly and punch photos use a 0.90 confidence threshold and compact oval masks. The collector preserves the configured --box or the recognized LED box from the matching frame. Keep calibration tight. Face detection can miss small, obscured or side-facing subjects, and anyone crossing the protected display area may remain visible. The first new frame after upgrading replaces the previous camera still. Existing record photos and Git history are unchanged.

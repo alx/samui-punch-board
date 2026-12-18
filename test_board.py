@@ -139,7 +139,9 @@ class Tests(unittest.TestCase):
         data=snapshot(db,midnight.replace(hour=9,minute=59,second=59))
         self.assertEqual(data['day'],'2026-12-17')
         self.assertEqual(data['today']['total'],2)
-        self.assertNotIn('photo',data['today']['rows'][1])
+        self.assertNotIn('photo',data['today']['rows'][0])
+        self.assertIn('photo',data['today']['rows'][1])
+        self.assertFalse(data['today']['rows'][1]['dailyRecord'])
         new=snapshot(db,midnight.replace(hour=10))
         self.assertEqual(new['today']['total'],0)
         self.assertEqual(new['all']['total'],2)
@@ -206,18 +208,24 @@ class Tests(unittest.TestCase):
         img=np.full((360,480,3),90,np.uint8)
         first=record(db,910,at-2000,img)
         second=record(db,820,at,img)
-        record(db,820,at+1,img)
-        record(db,710,at+2,img)
+        tie=record(db,820,at+1,img)
+        lower=record(db,710,at+2,img)
         data=snapshot(db,now)
         self.assertTrue(data['all']['rows'][0]['allTimeRecord'])
         self.assertFalse(data['today']['rows'][0]['allTimeRecord'])
-        self.assertNotIn('photo',data['today']['rows'][1])
+        self.assertTrue(data['today']['rows'][0]['dailyRecord'])
+        for board in ('today','all'):
+            rows={r['id']:r for r in data[board]['rows']}
+            for key in (tie,lower):
+                self.assertEqual(rows[key]['photo'],f'captures/{key}.jpg')
+                self.assertFalse(rows[key]['dailyRecord'])
+                self.assertFalse(rows[key]['allTimeRecord'])
         new=record(db,960,at+3,img)
         data=snapshot(db,now)
         self.assertEqual(data['today']['rows'][0]['photo'],data['all']['rows'][0]['photo'])
         with tempfile.TemporaryDirectory() as d:
             export_photos(db,Path(d))
-            self.assertEqual({p.stem for p in (Path(d)/'captures').glob('*.jpg')},{first,second,new})
+            self.assertEqual({p.stem for p in (Path(d)/'captures').glob('*.jpg')},{first,second,tie,lower,new})
             self.assertEqual(cv2.imread(str(Path(d)/data['today']['rows'][0]['photo'])).shape,img.shape)
 
     def test_machine(self):
