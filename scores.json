@@ -1,20 +1,40 @@
 {
   "camera": {
     "image": "camera.jpg",
-    "capturedAt": 1797603167920
+    "capturedAt": 1797603178010
   },
   "machine": {
     "state": "open",
-    "observedAt": 1797603167920
+    "observedAt": 1797603178010
   },
   "day": "2026-12-18",
   "today": {
-    "total": 0,
-    "rows": []
+    "total": 1,
+    "rows": [
+      {
+        "id": "de52dadf-1624-4806-b14e-fce5d81a5c45",
+        "score": 153,
+        "at": 1797603168025,
+        "source": "Reader",
+        "photo": "captures/de52dadf-1624-4806-b14e-fce5d81a5c45.jpg",
+        "dailyRecord": true,
+        "allTimeRecord": true
+      }
+    ]
   },
   "all": {
-    "total": 0,
-    "rows": []
+    "total": 1,
+    "rows": [
+      {
+        "id": "de52dadf-1624-4806-b14e-fce5d81a5c45",
+        "score": 153,
+        "at": 1797603168025,
+        "source": "Reader",
+        "photo": "captures/de52dadf-1624-4806-b14e-fce5d81a5c45.jpg",
+        "dailyRecord": true,
+        "allTimeRecord": true
+      }
+    ]
   },
-  "lastPunch": null
+  "lastPunch": 1797603168025
 }
