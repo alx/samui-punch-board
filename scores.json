@@ -1,4 +1,12 @@
 {
+  "camera": {
+    "image": "camera.jpg",
+    "capturedAt": 1797597629801
+  },
+  "machine": {
+    "state": "closed",
+    "observedAt": 1797597630799
+  },
   "day": "2026-12-18",
   "today": {
     "total": 0,
@@ -8,9 +16,5 @@
     "total": 0,
     "rows": []
   },
-  "lastPunch": null,
-  "machine": {
-    "state": "closed",
-    "observedAt": 1797597063456
-  }
+  "lastPunch": null
 }
