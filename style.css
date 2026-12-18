@@ -21,3 +21,13 @@ article .shot{position:absolute;right:5%;top:50%;transform:translateY(-50%);widt
 #picture{display:block;width:100%;border-radius:8px}
 #caption{margin-bottom:0}
 @media(max-width:550px){article .shot{top:46%;width:30%;right:4%}.row span:first-child{flex-wrap:wrap;gap:2px}.row button.shot{width:28px;height:22px}#machine{font-size:12px;padding:6px}.records article:has(.shot) .led{height:24px}}
+
+#camtime{padding:10px 16px;text-align:center;background:#10121e;color:#b9bfd7;font-size:14px}
+#camtime.stale{color:#ffcd8d}
+
+.channel{display:flex;align-items:center;gap:12px;padding:14px 20px;border-block:1px solid var(--line);font-size:13px;color:var(--dim)}
+.channel img{border-radius:50%;background:white}
+.channel strong{display:block;color:white;font-size:16px;margin-top:3px}
+.channel svg{margin-left:auto;flex-shrink:0}
+.channel:hover strong{color:var(--cyan)}
+@media(max-width:390px){.channel{padding:12px;gap:8px}.channel strong{font-size:14px}}
