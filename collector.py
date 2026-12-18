@@ -79,35 +79,85 @@ def led_core(frame,threshold):
     return hot | red
 
 
+# Absolute segment centres (a,b,c,d,e,f,g) measured from the three full
+# height eights. The smaller idle ring has a different baseline and height.
+SCORE_POINTS=(
+    ((119,203),(124,207),(121,218),(115,223),(111,218),(114,208),(117,213)),
+    ((136,202),(140,206),(138,216),(132,221),(128,217),(131,206),(134,211)),
+    ((152,200),(157,205),(154,215),(149,220),(145,215),(147,205),(151,210)),
+)
+
+
+def score_points(center):
+    dx,dy=center[0]-149,center[1]-215
+    return tuple(tuple((x+dx,y+dy) for x,y in cell) for cell in SCORE_POINTS)
+
+
+def score_levels(core,points,left,top):
+    return [int(core[y-top-1:y-top+2,x-left-1:x-left+2].sum()) for x,y in points]
+
+
 def read_panel(frame,center,threshold):
+    value,box=read_aligned(frame,center,threshold)
+    if value is not None:
+        return value,box
+    # Rescaling a stream can shift the strokes by a pixel. Only retry
+    # bright frames, and reject conflicting readings across nearby offsets.
     x,y=center
-    left,top=x-42,y-10
-    tile=frame[top:y+14,left:x+10]
+    if led_core(frame[y-19:y+13,x-44:x+12],threshold).sum()<20:
+        return None,None
+    matches={}
+    for dx,dy in ((1,0),(-1,0),(0,1),(0,-1),(1,1),(-1,-1),(1,-1),(-1,1)):
+        value,box=read_aligned(frame,(x+dx,y+dy),threshold)
+        if value is not None:
+            matches.setdefault(value,[]).append(box)
+    if len(matches)==1:
+        value,boxes=next(iter(matches.items()))
+        if len(boxes)>=2:
+            return value,boxes[0]
+    return None,None
+
+
+def read_aligned(frame,center,threshold):
+    x,y=center
+    left,top=x-44,y-19
+    tile=frame[top:y+13,left:x+12]
     core=led_core(tile,threshold)
     b,g,r=cv2.split(tile.astype(np.int16))
     if ((r-g>32)&(r-b>20)&(r>145)).sum()<10:
         return None,None
+    box=(left,top,56,32)
     cells=[]
-    for cx,cy in digit_centers(center):
-        i,j=cx-left,cy-top
-        levels=[core[j+v-1:j+v+2,i+u-1:i+u+2].sum() for u,v in PROBES]
+    for points in score_points(center):
+        levels=score_levels(core,points,left,top)
         if max(levels)<3:
             cells.append(' ')
             continue
-        if any(n==4 for n in levels):
-            return None,None
         code=''.join(c for c,n in zip('abcdefg',levels) if n>=5)
-        if code not in CODES:
-            return None,None
-        cells.append(str(CODES.index(code)))
-    # Idle zero may occupy the middle cell. Never reinterpret a partially
-    # blank nonzero score as a different number.
+        cells.append(str(CODES.index(code)) if code in CODES and 4 not in levels else '?')
     result=''.join(cells).lstrip()
-    if result.rstrip()=='0':
-        result='0'
-    if not result.isdigit():
+    if result.isdigit():
+        return int(result),box
+    # Only use the small font if there is no light in the upper score band.
+    # This prevents the bottom loops of 888 from registering as three zeros.
+    if core[2:10,3:-2].sum()>8:
         return None,None
-    return int(result),(left,top,52,24)
+    compact=[]
+    for cx,cy in digit_centers(center):
+        levels=score_levels(core,[(cx+u,cy+v) for u,v in PROBES],left,top)
+        if max(levels)<3:
+            compact.append(' ')
+            continue
+        code=''.join(c for c,n in zip('abcdefg',levels) if n>=5)
+        if code not in CODES or 4 in levels:
+            return None,None
+        compact.append(str(CODES.index(code)))
+    result=''.join(compact).lstrip()
+    if result.rstrip()=='0':
+        return 0,box
+    if result.isdigit():
+        return int(result),box
+    return None,None
 
 
 def load_center():
@@ -651,7 +701,7 @@ def main():
             previous=machine.state
             illuminated=panel_lit(frame,args.center)
             # Night lighting can tint the exposed panel blue like the tarp.
-            covered = not illuminated and tarp_visible(frame)
+            covered = not (seen_led or illuminated) and tarp_visible(frame)
             now=time.time()
             # Export the new state and the matching still together.
             with machine.lock:

@@ -42,16 +42,20 @@ Press Ctrl+C to stop. Probe never inserts or pushes scores. Inspect .state/crop.
 
 ## Calibrate on lamai270
 
-Default three-digit mode uses the fixed camera geometry measured from the open machine. The 338 × 293 crop has three fixed cells near (117, 218), (134, 217) and (150, 215). The idle zero may be centred or right-aligned. Each zero is matched to its nearest cell before computing the panel offset. Old files that used the middle zero as the units digit are corrected in memory on startup. Two illuminated lamp regions can confirm opening even when the digits are unreadable. A panel light alone never records a punch.
+Default three-digit mode uses the fixed camera geometry measured from the open machine. The reader samples all 21 segments of the tall score digits using the tilt and spacing measured from a frame showing 888. The smaller idle display uses separate points. The 338 × 293 crop has three idle cells near (117, 218), (134, 217) and (150, 215). The idle zero may be centred or right-aligned. Each zero is matched to its nearest cell before computing the panel offset. Old files that used the middle zero as the units digit are corrected in memory on startup. Two illuminated lamp regions can confirm opening even when the digits are unreadable. A panel light alone never records a punch.
+
+The full-size layout is enabled by default. To check a saved frame with all three eights lit, run the following command. Green circles show the 21 score samples. Orange dots mark the smaller probes when a zero is detected. Add --apply to save the alignment and restart the service afterwards.
+
+    .venv/bin/python calibrate.py --reference 888 --image /path/to/888.webp
 
 For a new camera alignment, wait for the machine to idle at a single illuminated zero. Run from the repository root with the service running. The script opens a separate ten-second stream, samples twice a second and never publishes, records scores or restarts services.
 
     .venv/bin/python calibrate.py --apply && systemctl --user restart punch-board
     journalctl --user -fu punch-board
 
-Live calibration requires at least five matching idle readings. Fit is limited to ±6 pixels horizontally and ±7 vertically around each cell. Failure leaves the previous configuration untouched. If needed, use --seconds 30 or --backend yt-dlp. The script adjusts translation only. Changes to scale, perspective or digit spacing need a new reference.
+Live calibration requires at least five matching readings of the selected reference. Fit is limited to ±6 pixels horizontally and ±7 vertically around each cell. Failure leaves the previous configuration untouched. If needed, use --seconds 30 or --backend yt-dlp. The script adjusts translation only. Changes to scale, perspective or digit spacing need a new reference.
 
-Omit --apply for a preview. The local .state/calibration.png marks the lamps, score box and digit sample points. For a saved 16:9 screenshot or a raw 338 × 293 crop, one verified zero is sufficient.
+Omit --apply for a preview. The local .state/calibration.png marks the lamps, score box and digit sample points. For a saved 16:9 screenshot or a raw 338 × 293 crop, one verified reference is sufficient.
 
     .venv/bin/python calibrate.py --image .state/crop.png
     cat .state/options

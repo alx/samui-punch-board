@@ -3,6 +3,32 @@ from types import SimpleNamespace
 from collector import *
 
 class Tests(unittest.TestCase):
+    def test_full_size_scores(self):
+        from calibrate import fit_eights, fit_zero
+        # Slanted digit outlines in the 338 x 293 camera crop, clockwise
+        # from top left, with a vertex at each end of the middle bar.
+        outlines=[
+            [(115,203),(125,202),(123,212),(121,222),(110,223),(112,213)],
+            [(131,202),(141,201),(139,211),(137,221),(127,222),(129,212)],
+            [(148,200),(158,199),(156,209),(154,219),(144,220),(146,210)],
+        ]
+        for value in (888,128,892,304,567,81):
+            frame=np.zeros((H,W,3),np.uint8)
+            for cell,d in zip(outlines,str(value).rjust(3)):
+                if d==' ':
+                    continue
+                for stroke in CODES[int(d)]:
+                    a,b=[(0,1),(1,2),(2,3),(3,4),(4,5),(5,0),(2,5)]['abcdefg'.index(stroke)]
+                    cv2.line(frame,cell[a],cell[b],(175,210,255),4)
+            self.assertEqual(read_panel(frame,DEFAULT_CENTER,165)[0],value)
+            center=fit_eights(frame)
+            if value==888:
+                self.assertIsNotNone(center)
+                self.assertEqual(read_panel(frame,center,165)[0],888)
+                self.assertIsNone(fit_zero(frame))
+            else:
+                self.assertIsNone(center)
+
     def test_auto_fallback_resets_frame_index(self):
         from unittest.mock import patch, call
         with patch('collector.frames', side_effect=[TimeoutError(),iter(['first','second'])]) as start:
