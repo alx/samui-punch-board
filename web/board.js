@@ -8,6 +8,29 @@ const clock=t=>new Date(t).toLocaleTimeString('en-GB',zone);
 const stamp=t=>date(t)+' · '+clock(t);
 const paths=['4,0 30,0 25,5 9,5','33,2 33,26 28,23 28,7','33,30 33,54 28,49 28,33','4,56 30,56 25,51 9,51','1,30 6,33 6,49 1,54','1,2 6,7 6,23 1,26','2,28 8,25 26,25 32,28 26,31 8,31'];
 const codes=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg'];
+let currentImage=0,requestedImage=0;
+function cameraStatus(){
+ const button=$('play'),info=$('camtime');
+ if(!button)return;
+ const at=data?.camera?.capturedAt;
+ if(Number.isSafeInteger(at)&&at>0&&at!==currentImage&&at!==requestedImage){
+  requestedImage=at;
+  const image=new Image();
+  image.onload=()=>{
+   if(requestedImage!==at)return;
+   currentImage=at;
+   button.style.backgroundImage='linear-gradient(#05071b22,#05071b88),url("./camera.jpg?t='+at+'")';
+   cameraStatus();
+  };
+  image.onerror=()=>{if(requestedImage===at)requestedImage=0};
+  image.src='./camera.jpg?t='+at;
+ }
+ if(currentImage){
+  const stale=Date.now()-currentImage>75*60000;
+  info.classList.toggle('stale',stale);
+  info.textContent=(stale?'Last available':'Hourly capture')+' · '+stamp(currentImage)+' ICT';
+ }
+}
 function machineStatus(){
  const m=data?.machine, now=Date.now();
  const fresh=Number.isSafeInteger(m?.observedAt)&&m.observedAt<=now+60000&&now-m.observedAt<1200000;
@@ -73,6 +96,7 @@ async function refresh(){
    if(!Array.isArray(next[key].rows)||!next[key].rows.every(h=>Number.isSafeInteger(h.at)&&Number.isInteger(h.score)&&h.score>0&&h.score<=9999))throw Error();
   }
   if(JSON.stringify(data)!==JSON.stringify(next)){data=next;render()}
+  cameraStatus();
   $('notice').textContent='Checked '+clock(Date.now())+' ICT · Every 30s';
  }catch{$('notice').textContent='Refresh failed · Retrying in 30s'}
  finally{loading=false}
@@ -84,6 +108,7 @@ function tick(){
 }
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{period=b.dataset.key;render()});
 $('play').onclick=()=>{
+ $('camtime').textContent='YouTube stream';
  const el=document.createElement('iframe');el.title='SIN Punch Machine';el.allow='autoplay; fullscreen';
  el.src='https://www.youtube.com/embed/UNbOvsRAx9U?autoplay=1&mute=1';$('play').replaceWith(el);
 };

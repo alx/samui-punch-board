@@ -94,6 +94,7 @@ def database(path):
     db.execute('CREATE INDEX IF NOT EXISTS by_score ON hits(score DESC,at)')
     db.execute('CREATE INDEX IF NOT EXISTS by_time ON hits(at)')
     db.execute('CREATE TABLE IF NOT EXISTS captures(id TEXT PRIMARY KEY, historic INTEGER, jpeg BLOB)')
+    db.execute('CREATE TABLE IF NOT EXISTS camera(slot INTEGER PRIMARY KEY CHECK(slot=1), at INTEGER, jpeg BLOB)')
     return db
 
 
@@ -139,7 +140,32 @@ def record(db, score, at, player):
     return key
 
 
+def update_camera(db,at,image):
+    # Thailand has a whole-hour offset. UTC and ICT hours start at the same instant.
+    last=db.execute('SELECT at FROM camera WHERE slot=1').fetchone()
+    if last and last[0]//3600000 >= at//3600000:
+        return False
+    try:
+        jpeg=player_jpeg(image)
+    except (cv2.error,AttributeError,OSError):
+        logging.exception('Camera snapshot failed')
+        return False
+    if not jpeg:
+        return False
+    with db:
+        db.execute('INSERT OR REPLACE INTO camera VALUES(1,?,?)',(at,jpeg))
+    return True
+
+
 def export_photos(db,page):
+    cam=db.execute('SELECT at,jpeg FROM camera WHERE slot=1').fetchone()
+    if cam:
+        path=page/'camera.jpg'
+        if not path.exists() or path.read_bytes()!=cam[1]:
+            tmp=path.with_suffix('.tmp')
+            tmp.write_bytes(cam[1])
+            os.replace(tmp,path)
+
     for (key,) in db.execute('SELECT id FROM captures'):
         path=page/'captures'/(str(uuid.UUID(key))+'.jpg')
         if not path.exists():
@@ -204,7 +230,9 @@ def snapshot(db,now,machine=None):
                         dict(photo=f'captures/{i}.jpg',dailyRecord=True,allTimeRecord=bool(h))
                         if h is not None else {})) for i,s,t,h in rows])
     status = machine.status(now.timestamp()) if machine else dict(state='unknown', observedAt=None)
-    return dict(machine=status,day=day.date().isoformat(),today=top(int(day.timestamp()*1000)),all=top(0),
+    cam=db.execute('SELECT at FROM camera WHERE slot=1').fetchone()
+    return dict(camera={'image':'camera.jpg','capturedAt':cam[0]} if cam else None,
+                machine=status,day=day.date().isoformat(),today=top(int(day.timestamp()*1000)),all=top(0),
                 lastPunch=db.execute('SELECT max(at) FROM hits').fetchone()[0])
 
 def write(page,data):
@@ -224,6 +252,8 @@ def publish(page):
     if Path(git('rev-parse','--show-toplevel')).resolve()!=page.resolve() or git('branch','--show-current')!='gh-pages':
         raise RuntimeError('Expected independent gh-pages checkout inside site/')
     paths=['scores.json']
+    if (page/'camera.jpg').is_file() and not (page/'camera.jpg').is_symlink():
+        paths.append('camera.jpg')
     for path in (page/'captures').glob('*.jpg'):
         try:
             if str(uuid.UUID(path.stem))==path.stem and not path.is_symlink():
@@ -358,7 +388,7 @@ def main():
     parser.add_argument('--backend', choices=['auto','streamlink','yt-dlp'], default='auto',
                         help='YouTube reader (auto tries Streamlink then yt-dlp)')
     parser.add_argument('--push',action='store_true')
-    parser.add_argument('--no-photos',action='store_true',help='Disable new record captures')
+    parser.add_argument('--no-photos',action='store_true',help='Disable new record and hourly captures')
     parser.add_argument('--probe',action='store_true',help='Only inspect frames and save local crop')
     parser.add_argument('--source',default=URL)
     parser.add_argument('--digits',type=int,choices=[3,4],default=3)
@@ -383,7 +413,13 @@ def main():
         db=database(STATE/'scores.db')
         threading.Thread(target=sync,args=(args.push,machine),daemon=True).start()
     history = None if args.probe or args.no_photos else deque(maxlen=16)
+    camera_due=0
     for i,frame in sessions(args.source, args.backend, history):
+        if history and i%6==0 and time.time()>=camera_due:
+            now=time.time()
+            if update_camera(db,int(now*1000),history[-1]):
+                logging.info('Saved hourly machine camera snapshot')
+            camera_due=min(now+60,(int(now)//3600+1)*3600)
         if i == 0:
             detector = Punch()
             machine.reset()

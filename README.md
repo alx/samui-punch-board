@@ -75,3 +75,9 @@ A strict daily or all-time high saves one JPEG of the player area about 2.5 seco
 Record images are public on GitHub Pages and remain in Git history. Automatic blur covers detected frontal and profile faces but may miss faces, bystanders and other identifying details. Append --no-photos to OPTIONS in .state/options and restart the service to disable future captures. Only recent frames are buffered in memory. Back up .state/scores.db including its captures table.
 
 When updating a running installation after website changes, stop punch-board, fast-forward both the main checkout and the nested site/ gh-pages checkout, install requirements.txt, then restart. OpenCV 4.x provides the bundled face detectors.
+
+## Hourly camera
+
+The first available video frame in each Thailand clock hour updates camera.jpg and camera.capturedAt (Unix milliseconds). The first run captures immediately. The latest image survives restarts in SQLite and ships with the next Git batch. No extra stream connection is needed. The website refreshes the still without interrupting playback and flags images older than 75 minutes. The static cover appears until the first capture. The same face blur and --no-photos option apply. The image is overwritten each hour, but old versions remain in public Git history.
+
+The camera credit links to [The Real Samui Webcam](https://www.youtube.com/@TheRealSamuiWebcam). The embedded 96px channel avatar comes from the channel’s YouTube profile.

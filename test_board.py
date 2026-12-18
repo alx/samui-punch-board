@@ -58,6 +58,22 @@ class Tests(unittest.TestCase):
         self.assertEqual(new['today']['total'],0)
         self.assertEqual(new['all']['total'],2)
 
+    def test_hourly_camera(self):
+        db=database(':memory:')
+        now=dt.datetime(2026,12,18,19,0,tzinfo=ICT)
+        at=int(now.timestamp()*1000)
+        img=np.full((360,480,3),90,np.uint8)
+        self.assertIsNone(snapshot(db,now)['camera'])
+        self.assertTrue(update_camera(db,at-60000,img))
+        self.assertFalse(update_camera(db,at-1,img))
+        self.assertTrue(update_camera(db,at,img+80))
+        self.assertFalse(update_camera(db,at+3599999,img))
+        self.assertEqual(snapshot(db,now)['camera'],dict(image='camera.jpg',capturedAt=at))
+        with tempfile.TemporaryDirectory() as d:
+            export_photos(db,Path(d))
+            self.assertGreater(cv2.imread(str(Path(d)/'camera.jpg')).mean(),160)
+        self.assertEqual(db.execute('SELECT count(*) FROM camera').fetchone()[0],1)
+
     def test_record_photos(self):
         db=database(':memory:')
         now=dt.datetime(2026,12,18,10,0,1,tzinfo=ICT)
@@ -158,12 +174,14 @@ class Tests(unittest.TestCase):
             cmd('-C','site','commit','-m','Initial')
             cmd('-C','site','push','-u','origin','gh-pages')
             key=record(db,980,stamp+100,np.full((360,480,3),110,np.uint8))
+            update_camera(db,stamp,np.full((360,480,3),110,np.uint8))
             export_photos(db,page)
             data=snapshot(db,now)
             self.assertTrue(write(page,data))
             publish(page)
             self.assertFalse(write(page,data))
             publish(page)
+            self.assertIn("camera.jpg",cmd("-C","remote","ls-tree","-r","--name-only","gh-pages"))
             self.assertIn("captures/"+key+".jpg",cmd("-C","remote","ls-tree","-r","--name-only","gh-pages"))
             self.assertEqual(json.loads(cmd('-C','remote','show','gh-pages:scores.json')),data)
             self.assertEqual(cmd('-C','remote','rev-list','--count','gh-pages').strip(),'2')
