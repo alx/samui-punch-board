@@ -1,0 +1,52 @@
+# Punch Board · Koh Samui
+
+The collector runs continuously on Linux. It uses yt-dlp to resolve the YouTube stream and FFmpeg to decode six frames per second, even when nobody has the leaderboard open. The Python process searches for red seven-segment digits inside the fixed tarp area. It stores scores and timestamps in local SQLite, exports JSON, and pushes changed rankings to GitHub Pages. No video is uploaded. The supplied daytime reference is a static public page cover and test fixture.
+
+## Install on lamai270
+
+Extract the ZIP into a new directory outside any other Git checkout. Use a user session with systemd. The scripts target the GitHub account alx. Use Python 3.10+ and a recent Node runtime (22+ recommended for yt-dlp).
+
+    sudo apt install python3-venv ffmpeg git gh nodejs
+    gh auth status
+    # If needed, use gh auth login and select GitHub.com and HTTPS.
+    bash setup.sh
+
+This creates a **public** alx/samui-punch-board repository, pushes the collector and web template on main, publishes site/ on gh-pages, enables Pages and starts punch-board.service for your user. The GitHub account needs permission to create repositories and configure Pages. It will not adopt an unrelated existing repository or force a push. Rerun setup in the original directory after resolving any error. Keep this directory in place. If GitHub Pages is disabled by account settings, enable branch gh-pages and root / in Settings → Pages.
+
+- https://alx.github.io/samui-punch-board/
+- https://alx.github.io/samui-punch-board/scores.json
+- https://samui-punch-board-9u.goldenphlox17.chatgpt.site/?feed=github
+
+The last link is a read-only view in the private board. Its private browser-entered scores remain separate. Pages may take several minutes to publish. The collector checks for changes every five seconds locally, pushes at most once per five minutes and retries failed pushes. The page polls every 30 seconds. A successful JSON fetch does not imply the camera is online.
+
+## Check the live stream before publishing
+
+    python3 -m venv .venv
+    .venv/bin/python -m pip install -U -r requirements.txt
+    .venv/bin/python collector.py --probe
+
+Press Ctrl+C to stop. Probe never inserts or pushes scores. Inspect .state/crop.png at night. It shows a 338 × 293 crop corresponding to x=69.3–88.3%, y=6–35.3% on the full frame. You can also use --probe --source clip.mp4. A covered machine should yield no reading. YouTube HTTP 403 or missing formats means the live feed could not be resolved. Check that the URL plays from your network and update yt-dlp with the pip command. The service reconnects with backoff.
+
+## Calibrate
+
+Auto-detection picks the largest readable cluster. If the machine's fixed record, glare, camera angle or scrolling text interferes, measure a tight rectangle in crop.png around the changing digits only. Use X Y WIDTH HEIGHT in pixels. The following numbers are illustrative only.
+
+    .venv/bin/python collector.py --probe --box 96 138 84 34 --digits 3 --threshold 165
+
+After testing, save the measured options and restart.
+
+    echo 'OPTIONS=--box 96 138 84 34 --digits 3 --threshold 165' > .state/options
+    systemctl --user restart punch-board
+
+Clear .state/options to restore automatic detection. Use --digits 4 for four digits. A score needs a visible zero reset or at least two rising transitions, then about 1.4 seconds of stable digits. Consecutive identical scores need a new play sequence. Blinking, occlusion, rapid transitions or an idle animation can cause missed or spurious punches. Verify with a real nighttime clip before trusting the rankings. Timestamps reflect detection time including stream delay.
+
+## Operate
+
+    systemctl --user status punch-board
+    journalctl --user -fu punch-board
+    systemctl --user disable --now punch-board
+    loginctl enable-linger "$USER"  # optional, to keep running after logout
+
+The computer must stay awake. Git uses the local gh login. If the desktop keyring is locked after logout, commits can queue until credentials are available. Keep a single writer. Never edit site/scores.json on GitHub since it is generated. If a non-fast-forward push fails, review site/ with git fetch and git status before reconciling changes. No credentials are embedded in the code.
+
+Back up .state/scores.db. It is the authoritative full history, excluded from Git. JSON contains the top 50 for today and all time, counts, Bangkok day and lastPunch in Unix milliseconds. The daily board clears at 00:00 ICT. An unchanged idle stream does not generate repeated commits. For local-only collection use .venv/bin/python collector.py without --push, then serve site/ with python3 -m http.server 8000 --directory site. Run .venv/bin/python -m unittest -v for offline tests.

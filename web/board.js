@@ -1,0 +1,58 @@
+'use strict';
+const $=id=>document.getElementById(id);
+let data, period='today', loading=false,day;
+const zone={timeZone:'Asia/Bangkok'};
+const date=t=>new Date(t).toLocaleDateString('sv-SE',zone);
+const clock=t=>new Date(t).toLocaleTimeString('en-GB',zone);
+const stamp=t=>date(t)+' · '+clock(t);
+const paths=['4,0 30,0 25,5 9,5','33,2 33,26 28,23 28,7','33,30 33,54 28,49 28,33','4,56 30,56 25,51 9,51','1,30 6,33 6,49 1,54','1,2 6,7 6,23 1,26','2,28 8,25 26,25 32,28 26,31 8,31'];
+const codes=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg'];
+function render(){
+ document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===period)));
+ const empty={rows:[],total:0};
+ const groups={today:data?.day===date(Date.now())?data.today:empty,all:data?.all||empty};
+ for(const k of ['today','all']){
+  const hit=groups[k].rows[0],value=String(hit?.score||'---');
+  $(k).setAttribute('aria-label',value);
+  $(k).innerHTML=[...value].map(v=>'<svg viewBox="0 0 34 56">'+paths.map((p,j)=>'<polygon points="'+p+'" fill="currentColor" opacity="'+((codes[+v]||'g').includes('abcdefg'[j])?1:.1)+'"/>').join('')+'</svg>').join('');
+  $(k).nextElementSibling.textContent=hit?stamp(hit.at):k==='today'?'Resets at midnight ICT':'No record yet';
+ }
+ const {rows,total}=groups[period], list=$('rows');
+ $('count').textContent=total+' punch'+(total===1?'':'es')+(total>50?' · Top 50':'');
+ list.className=rows.length?'list':'empty';
+ list.replaceChildren();
+ if(!rows.length)list.textContent=!data?'Waiting for scores…':period==='today'?'No punches recorded today':'No punches recorded yet';
+ rows.forEach((h,i)=>{
+  const row=document.createElement('div');row.className='row';
+  ['#'+(i+1),h.score,period==='today'?clock(h.at):stamp(h.at)].forEach((value,k)=>{
+   const el=document.createElement(k===1?'strong':'span');el.textContent=value;row.append(el);
+  });list.append(row);
+ });
+}
+async function refresh(){
+ if(loading)return;
+ loading=true;
+ try{
+  const res=await fetch('./scores.json?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if(!res.ok)throw Error();
+  const next=await res.json();
+  for(const key of ['today','all']){
+   if(!Array.isArray(next[key].rows)||!next[key].rows.every(h=>Number.isSafeInteger(h.at)&&Number.isInteger(h.score)&&h.score>0&&h.score<=9999))throw Error();
+  }
+  if(JSON.stringify(data)!==JSON.stringify(next)){data=next;render()}
+  $('notice').textContent='Checked '+clock(Date.now())+' ICT · Every 30s';
+ }catch{$('notice').textContent='Refresh failed · Retrying in 30s'}
+ finally{loading=false}
+}
+function tick(){
+ $('time').textContent=clock(Date.now())+' ICT';
+ const d=date(Date.now());if(day!==d){day=d;render();refresh()}
+}
+document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{period=b.dataset.key;render()});
+$('play').onclick=()=>{
+ const el=document.createElement('iframe');el.title='SIN Punch Machine';el.allow='autoplay; fullscreen';
+ el.src='https://www.youtube.com/embed/UNbOvsRAx9U?autoplay=1&mute=1';$('play').replaceWith(el);
+};
+$('refresh').onclick=refresh;
+tick();setInterval(tick,1000);setInterval(refresh,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
