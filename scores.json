@@ -5,11 +5,11 @@
   },
   "machine": {
     "state": "open",
-    "observedAt": 1797609785076
+    "observedAt": 1797610389904
   },
   "day": "2026-12-18",
   "today": {
-    "total": 25,
+    "total": 28,
     "rows": [
       {
         "id": "44e689ef-885c-4dc4-a435-dd3c781d4883",
@@ -99,6 +99,15 @@
         "allTimeRecord": false
       },
       {
+        "id": "2fb5f543-92d1-45af-9c8b-1300562776f4",
+        "score": 695,
+        "at": 1797610234606,
+        "source": "Reader",
+        "photo": "captures/2fb5f543-92d1-45af-9c8b-1300562776f4.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
         "id": "3a6b6bde-6741-4bd9-88e4-d5a320c382d1",
         "score": 692,
         "at": 1797607259560,
@@ -153,6 +162,15 @@
         "allTimeRecord": false
       },
       {
+        "id": "c50838d7-a359-4195-b393-4c41fbef321d",
+        "score": 583,
+        "at": 1797610259531,
+        "source": "Reader",
+        "photo": "captures/c50838d7-a359-4195-b393-4c41fbef321d.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
         "id": "0be2d4c5-cb27-4170-b216-5f2c31176ef7",
         "score": 464,
         "at": 1797607569597,
@@ -176,6 +194,15 @@
         "at": 1797607710259,
         "source": "Reader",
         "photo": "captures/62226a0b-a2d5-47a3-b2e5-ca6d55ec8947.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
+        "id": "b7a38b78-8b88-407a-b6fb-2c1fc4a58ddc",
+        "score": 314,
+        "at": 1797610199622,
+        "source": "Reader",
+        "photo": "captures/b7a38b78-8b88-407a-b6fb-2c1fc4a58ddc.jpg",
         "dailyRecord": false,
         "allTimeRecord": false
       },
@@ -233,7 +260,7 @@
     ]
   },
   "all": {
-    "total": 25,
+    "total": 28,
     "rows": [
       {
         "id": "44e689ef-885c-4dc4-a435-dd3c781d4883",
@@ -323,6 +350,15 @@
         "allTimeRecord": false
       },
       {
+        "id": "2fb5f543-92d1-45af-9c8b-1300562776f4",
+        "score": 695,
+        "at": 1797610234606,
+        "source": "Reader",
+        "photo": "captures/2fb5f543-92d1-45af-9c8b-1300562776f4.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
         "id": "3a6b6bde-6741-4bd9-88e4-d5a320c382d1",
         "score": 692,
         "at": 1797607259560,
@@ -377,6 +413,15 @@
         "allTimeRecord": false
       },
       {
+        "id": "c50838d7-a359-4195-b393-4c41fbef321d",
+        "score": 583,
+        "at": 1797610259531,
+        "source": "Reader",
+        "photo": "captures/c50838d7-a359-4195-b393-4c41fbef321d.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
         "id": "0be2d4c5-cb27-4170-b216-5f2c31176ef7",
         "score": 464,
         "at": 1797607569597,
@@ -400,6 +445,15 @@
         "at": 1797607710259,
         "source": "Reader",
         "photo": "captures/62226a0b-a2d5-47a3-b2e5-ca6d55ec8947.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
+        "id": "b7a38b78-8b88-407a-b6fb-2c1fc4a58ddc",
+        "score": 314,
+        "at": 1797610199622,
+        "source": "Reader",
+        "photo": "captures/b7a38b78-8b88-407a-b6fb-2c1fc4a58ddc.jpg",
         "dailyRecord": false,
         "allTimeRecord": false
       },
@@ -456,5 +510,5 @@
       }
     ]
   },
-  "lastPunch": 1797608298905
+  "lastPunch": 1797610259531
 }
