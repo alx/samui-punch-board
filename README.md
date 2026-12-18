@@ -42,14 +42,14 @@ Press Ctrl+C to stop. Probe never inserts or pushes scores. Inspect .state/crop.
 
 ## Calibrate on lamai270
 
-Default three-digit mode uses the fixed camera geometry measured from the open machine. The rightmost zero is near (150, 215) in the 338 × 293 crop. The other cells follow the tilted display. Two illuminated lamp regions can confirm opening even when the digits are unreadable. A panel light alone never records a punch.
+Default three-digit mode uses the fixed camera geometry measured from the open machine. The 338 × 293 crop has three fixed cells near (117, 218), (134, 217) and (150, 215). The idle zero may be centred or right-aligned. Each zero is matched to its nearest cell before computing the panel offset. Old files that used the middle zero as the units digit are corrected in memory on startup. Two illuminated lamp regions can confirm opening even when the digits are unreadable. A panel light alone never records a punch.
 
 For a new camera alignment, wait for the machine to idle at a single illuminated zero. Run from the repository root with the service running. The script opens a separate ten-second stream, samples twice a second and never publishes, records scores or restarts services.
 
     .venv/bin/python calibrate.py --apply && systemctl --user restart punch-board
     journalctl --user -fu punch-board
 
-Live calibration requires at least five matching idle readings. Fit is limited to ±15 pixels of the reference position. Failure leaves the previous configuration untouched. If needed, use --seconds 30 or --backend yt-dlp. The script adjusts translation only. Changes to scale, perspective or digit spacing need a new reference.
+Live calibration requires at least five matching idle readings. Fit is limited to ±6 pixels horizontally and ±7 vertically around each cell. Failure leaves the previous configuration untouched. If needed, use --seconds 30 or --backend yt-dlp. The script adjusts translation only. Changes to scale, perspective or digit spacing need a new reference.
 
 Omit --apply for a preview. The local .state/calibration.png marks the lamps, score box and digit sample points. For a saved 16:9 screenshot or a raw 338 × 293 crop, one verified zero is sufficient.
 
@@ -86,7 +86,7 @@ When updating a running installation after website changes, stop punch-board, fa
 
 ## Hourly camera
 
-The first available video frame in each Thailand clock hour updates camera.jpg and camera.capturedAt (Unix milliseconds). The first run captures immediately. The latest image survives restarts in SQLite and ships with the next Git batch. No extra stream connection is needed. The website refreshes the still without interrupting playback and flags images older than 75 minutes. The static cover appears until the first capture. The same face blur and --no-photos option apply. The image is overwritten each hour, but old versions remain in public Git history.
+The first available video frame in each Thailand clock hour updates camera.jpg and camera.capturedAt (Unix milliseconds). A confirmed opening also refreshes the still immediately and triggers an early Git publish. This includes the first open reading after a restart and closed → unknown → open. Temporary signal loss while open does not trigger another opening capture. The latest image survives restarts in SQLite and ships with the next Git batch. No extra stream connection is needed. The website refreshes the still without interrupting playback and flags images older than 75 minutes. The static cover appears until the first capture. The same face blur and --no-photos option apply. The image is overwritten each hour and on opening, but old versions remain in public Git history.
 
 The camera credit links to [The Real Samui Webcam](https://www.youtube.com/@TheRealSamuiWebcam). The embedded 96px channel avatar comes from the channel’s YouTube profile.
 

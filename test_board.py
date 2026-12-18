@@ -157,6 +157,45 @@ class Tests(unittest.TestCase):
             m.observe(False,False,start+i)
         self.assertEqual(m.status(start+99)['state'],'unknown')
 
+    def test_opening_refresh(self):
+        from unittest.mock import patch
+        db=database(':memory:')
+        cam=CameraSchedule()
+        img=np.zeros((360,480,3),np.uint8)
+        def observe(state,now):
+            return cam.observe(db,state,now,img,None)
+        self.assertFalse(observe('closed',3601))
+        self.assertFalse(observe('unknown',3602))
+        self.assertTrue(observe('open',3603))
+        self.assertFalse(observe('unknown',3604))
+        self.assertFalse(observe('open',3605))
+        self.assertEqual(db.execute('SELECT at FROM camera').fetchone()[0],3603000)
+        self.assertFalse(observe('closed',3610))
+        with patch('collector.player_jpeg',return_value=None):
+            self.assertFalse(observe('open',3611))
+        self.assertFalse(observe('open',3612))
+        self.assertTrue(observe('open',3621))
+        self.assertFalse(observe('open',7200))
+        self.assertEqual(db.execute('SELECT at FROM camera').fetchone()[0],7200000)
+
+    def test_middle_zero_and_legacy_alignment(self):
+        from calibrate import fit_zero
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d,patch('collector.STATE',Path(d)):
+            (Path(d)/'calibration.json').write_text('{"center":[134,217]}')
+            self.assertEqual(load_center(),DEFAULT_CENTER)
+        frame=np.zeros((H,W,3),np.uint8)
+        for x,y,w,h in LAMPS:
+            frame[y+6:y+18,x+5:x+18]=255
+        for x,y in reversed(digit_centers(DEFAULT_CENTER)):
+            test=frame.copy()
+            test[y-9:y+10,x-9:x+10]=(100,100,180)
+            cv2.rectangle(test,(x-5,y-5),(x+5,y+5),(230,230,255),3)
+            self.assertEqual(fit_zero(test),DEFAULT_CENTER)
+            self.assertEqual(read_panel(test,DEFAULT_CENTER,165)[0],0)
+        self.assertEqual(panel_rect(DEFAULT_CENTER),(94,187,78,49))
+        self.assertEqual(digit_centers(DEFAULT_CENTER),[(117,218),(134,217),(150,215)])
+
     def test_calibration(self):
         import calibrate
         from unittest.mock import patch

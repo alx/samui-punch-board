@@ -34,7 +34,7 @@ def decode(mask, digits):
         result += str(CODES.index(code))
     return int(result) if result else None
 
-# Rightmost zero centre in the 338x293 FFmpeg crop. Digit pitch accounts
+# Rightmost cell centre in the 338x293 crop. A lone zero can be centred. Pitch accounts
 # for the camera's tilt. The score rises slightly from left to right.
 DEFAULT_CENTER=(150,215)
 LAMPS=((108,134,46,27),(92,245,29,35),(132,242,33,34))
@@ -57,6 +57,19 @@ def digit_centers(center):
     return [(x-33,y+3),(x-16,y+2),(x,y)]
 
 
+def align_zero(cx,cy):
+    """Match the idle zero to its nearest physical cell, never shift a whole digit."""
+    x,y=min(digit_centers(DEFAULT_CENTER),key=lambda pt:abs(pt[0]-cx))
+    if abs(cx-x)>6 or abs(cy-y)>7:
+        return None
+    return DEFAULT_CENTER[0]+cx-x,DEFAULT_CENTER[1]+cy-y
+
+
+def panel_rect(center):
+    # The complete panel marked on the 338x293 reference, including its bezel.
+    return center[0]-56,center[1]-28,78,49
+
+
 def led_core(frame,threshold):
     b,g,r=cv2.split(frame.astype(np.int16))
     # Overexposed segments are warm white inside a red halo. Do not
@@ -74,19 +87,25 @@ def read_panel(frame,center,threshold):
     b,g,r=cv2.split(tile.astype(np.int16))
     if ((r-g>32)&(r-b>20)&(r>145)).sum()<10:
         return None,None
-    result=''
+    cells=[]
     for cx,cy in digit_centers(center):
         i,j=cx-left,cy-top
         levels=[core[j+v-1:j+v+2,i+u-1:i+u+2].sum() for u,v in PROBES]
-        if max(levels)<3 and not result:
+        if max(levels)<3:
+            cells.append(' ')
             continue
         if any(n==4 for n in levels):
             return None,None
         code=''.join(c for c,n in zip('abcdefg',levels) if n>=5)
         if code not in CODES:
             return None,None
-        result+=str(CODES.index(code))
-    if not result:
+        cells.append(str(CODES.index(code)))
+    # Idle zero may occupy the middle cell. Never reinterpret a partially
+    # blank nonzero score as a different number.
+    result=''.join(cells).lstrip()
+    if result.rstrip()=='0':
+        result='0'
+    if not result.isdigit():
         return None,None
     return int(result),(left,top,52,24)
 
@@ -95,9 +114,14 @@ def load_center():
     path=STATE/'calibration.json'
     if path.exists():
         try:
-            x,y=json.loads(path.read_text())['center']
-            if type(x) is int and type(y) is int and abs(x-149)<=15 and abs(y-215)<=15:
-                return x,y
+            config=json.loads(path.read_text())
+            x,y=config['center']
+            if type(x) is int and type(y) is int:
+                anchor=align_zero(x,y)
+                if anchor and (config.get('version') is None or anchor==(x,y)):
+                    if anchor!=(x,y):
+                        logging.info('Corrected legacy idle-zero alignment %s to %s',(x,y),anchor)
+                    return anchor
         except (ValueError,TypeError,KeyError,OSError):
             pass
         logging.warning('Invalid calibration. Using factory centre.')
@@ -252,10 +276,10 @@ def record(db, score, at, player, box=None):
     return key
 
 
-def update_camera(db,at,image,box=None):
+def update_camera(db,at,image,box=None,*,force=False):
     # Thailand has a whole-hour offset. UTC and ICT hours start at the same instant.
     last=db.execute("SELECT at FROM camera JOIN camera_version USING(slot) WHERE slot=1 AND version='yunet-v1'").fetchone()
-    if last and last[0]//3600000 >= at//3600000:
+    if not force and last and last[0]//3600000 >= at//3600000:
         return False
     try:
         jpeg=player_jpeg(image,box)
@@ -268,6 +292,31 @@ def update_camera(db,at,image,box=None):
         db.execute("INSERT OR REPLACE INTO camera_version VALUES(1,'yunet-v1')")
         db.execute('INSERT OR REPLACE INTO camera VALUES(1,?,?)',(at,jpeg))
     return True
+
+
+class CameraSchedule:
+    """Refresh at first confirmed open and each reopening, even in the same hour."""
+    def __init__(self):
+        self.last_known=None
+        self.due=0
+        self.retry=0
+
+    def observe(self,db,state,now,image,box):
+        if state=='closed':
+            self.last_known='closed'
+            self.retry=0
+        opening=state=='open' and self.last_known!='open'
+        if (not opening and now<self.due) or now<self.retry:
+            return False
+        saved=update_camera(db,int(now*1000),image,box,force=opening)
+        self.due=min(now+60,(int(now)//3600+1)*3600)
+        if opening and not saved:
+            self.retry=now+10
+        if saved:
+            if opening:
+                self.last_known='open'
+            logging.info('Saved %s machine camera snapshot','opening' if opening else 'hourly')
+        return opening and saved
 
 
 def export_photos(db,page):
@@ -302,7 +351,8 @@ def tarp_visible(frame):
 class Machine:
     """One observation per second. Publish only stable states with limited heartbeats."""
     def __init__(self):
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.publish_now = threading.Event()
         self.reset()
 
     def reset(self):
@@ -435,13 +485,15 @@ def sync(push, machine):
     due=time.monotonic()+20  # allow the initial connection and classification
     while True:
         try:
-            with db:
+            with machine.lock, db:
+                urgent=machine.publish_now.is_set()
+                machine.publish_now.clear()
                 db.execute('BEGIN')
                 data=snapshot(db,dt.datetime.now(ICT),machine)
                 export_photos(db,PAGE)
             if write(PAGE,data):
                 logging.info('Updated scores.json')
-            if push and time.monotonic()>=due:
+            if push and (urgent or time.monotonic()>=due):
                 due=time.monotonic()+300
                 publish(PAGE)
         except PublishError as exc:
@@ -449,7 +501,7 @@ def sync(push, machine):
             due=time.monotonic()+60
         except Exception as exc:
             logging.warning('Local score sync failed (%s), will retry.',type(exc).__name__)
-        time.sleep(5)
+        machine.publish_now.wait(5)
 
 def pipe_streamlink(url):
     """Run in a child so even a blocked plugin or read can be stopped."""
@@ -584,7 +636,7 @@ def main():
         threading.Thread(target=sync,args=(args.push,machine),daemon=True).start()
     history = None if args.probe or args.no_photos else deque(maxlen=16)
     boxes=deque(maxlen=16)
-    camera_due=0
+    camera=CameraSchedule()
     for i,frame in sessions(args.source, args.backend, history):
         if i == 0:
             detector = Punch()
@@ -594,18 +646,18 @@ def main():
             covered = False
         v,box=detect(frame,args)
         boxes.append(args.box or box)
-        if history and i%6==0 and time.time()>=camera_due:
-            now=time.time()
-            if update_camera(db,int(now*1000),history[-1],boxes[-1]):
-                logging.info('Saved hourly machine camera snapshot')
-            camera_due=min(now+60,(int(now)//3600+1)*3600)
         seen_led |= v is not None
         if i%6 == 0:
             previous=machine.state
             illuminated=panel_lit(frame,args.center)
             # Night lighting can tint the exposed panel blue like the tarp.
             covered = not illuminated and tarp_visible(frame)
-            machine.observe(covered, seen_led or illuminated, time.time())
+            now=time.time()
+            # Export the new state and the matching still together.
+            with machine.lock:
+                machine.observe(covered, seen_led or illuminated, now)
+                if history and camera.observe(db,machine.state,now,history[-1],boxes[-1]):
+                    machine.publish_now.set()
             if previous!=machine.state:
                 logging.info('Machine %s (panel=%s, covered=%s, LED=%s)',machine.state,illuminated,covered,v)
             seen_led = False
