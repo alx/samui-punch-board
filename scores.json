@@ -5,12 +5,21 @@
   },
   "machine": {
     "state": "open",
-    "observedAt": 1797606704737
+    "observedAt": 1797607304794
   },
   "day": "2026-12-18",
   "today": {
-    "total": 5,
+    "total": 8,
     "rows": [
+      {
+        "id": "3a6b6bde-6741-4bd9-88e4-d5a320c382d1",
+        "score": 882,
+        "at": 1797607259560,
+        "source": "Reader",
+        "photo": "captures/3a6b6bde-6741-4bd9-88e4-d5a320c382d1.jpg",
+        "dailyRecord": true,
+        "allTimeRecord": true
+      },
       {
         "id": "708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c",
         "score": 798,
@@ -49,12 +58,39 @@
         "score": 143,
         "at": 1797603747886,
         "source": "Reader"
+      },
+      {
+        "id": "036c0fa7-1b1a-4841-a98e-301b637f0e9f",
+        "score": 18,
+        "at": 1797607309851,
+        "source": "Reader",
+        "photo": "captures/036c0fa7-1b1a-4841-a98e-301b637f0e9f.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
+        "id": "52713b28-bde1-4b60-a1ef-aeb8e32c0975",
+        "score": 12,
+        "at": 1797607304454,
+        "source": "Reader",
+        "photo": "captures/52713b28-bde1-4b60-a1ef-aeb8e32c0975.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
       }
     ]
   },
   "all": {
-    "total": 5,
+    "total": 8,
     "rows": [
+      {
+        "id": "3a6b6bde-6741-4bd9-88e4-d5a320c382d1",
+        "score": 882,
+        "at": 1797607259560,
+        "source": "Reader",
+        "photo": "captures/3a6b6bde-6741-4bd9-88e4-d5a320c382d1.jpg",
+        "dailyRecord": true,
+        "allTimeRecord": true
+      },
       {
         "id": "708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c",
         "score": 798,
@@ -93,8 +129,26 @@
         "score": 143,
         "at": 1797603747886,
         "source": "Reader"
+      },
+      {
+        "id": "036c0fa7-1b1a-4841-a98e-301b637f0e9f",
+        "score": 18,
+        "at": 1797607309851,
+        "source": "Reader",
+        "photo": "captures/036c0fa7-1b1a-4841-a98e-301b637f0e9f.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
+        "id": "52713b28-bde1-4b60-a1ef-aeb8e32c0975",
+        "score": 12,
+        "at": 1797607304454,
+        "source": "Reader",
+        "photo": "captures/52713b28-bde1-4b60-a1ef-aeb8e32c0975.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
       }
     ]
   },
-  "lastPunch": 1797603747886
+  "lastPunch": 1797607309851
 }
