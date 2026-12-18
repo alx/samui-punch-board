@@ -9,7 +9,7 @@
   },
   "day": "2026-12-18",
   "today": {
-    "total": 3,
+    "total": 5,
     "rows": [
       {
         "id": "708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c",
@@ -19,6 +19,12 @@
         "photo": "captures/708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c.jpg",
         "dailyRecord": true,
         "allTimeRecord": true
+      },
+      {
+        "id": "cc48c232-0d17-40cf-842e-0a2c351c2d57",
+        "score": 737,
+        "at": 1797603728325,
+        "source": "Reader"
       },
       {
         "id": "b15a3627-7f53-4229-85cd-8ebf1aeb1b07",
@@ -37,11 +43,17 @@
         "photo": "captures/de52dadf-1624-4806-b14e-fce5d81a5c45.jpg",
         "dailyRecord": true,
         "allTimeRecord": true
+      },
+      {
+        "id": "653ffaaa-2b52-42c9-be5c-4a61d9ddb1be",
+        "score": 143,
+        "at": 1797603747886,
+        "source": "Reader"
       }
     ]
   },
   "all": {
-    "total": 3,
+    "total": 5,
     "rows": [
       {
         "id": "708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c",
@@ -51,6 +63,12 @@
         "photo": "captures/708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c.jpg",
         "dailyRecord": true,
         "allTimeRecord": true
+      },
+      {
+        "id": "cc48c232-0d17-40cf-842e-0a2c351c2d57",
+        "score": 737,
+        "at": 1797603728325,
+        "source": "Reader"
       },
       {
         "id": "b15a3627-7f53-4229-85cd-8ebf1aeb1b07",
@@ -69,8 +87,14 @@
         "photo": "captures/de52dadf-1624-4806-b14e-fce5d81a5c45.jpg",
         "dailyRecord": true,
         "allTimeRecord": true
+      },
+      {
+        "id": "653ffaaa-2b52-42c9-be5c-4a61d9ddb1be",
+        "score": 143,
+        "at": 1797603747886,
+        "source": "Reader"
       }
     ]
   },
-  "lastPunch": 1797603482708
+  "lastPunch": 1797603747886
 }
