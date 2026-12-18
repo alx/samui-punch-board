@@ -76,6 +76,21 @@ The computer must stay awake. Git uses the local gh login. If the desktop keyrin
 
 Back up .state/scores.db. It is the authoritative full history, excluded from Git. JSON contains the top 50 for today and all time, counts, Bangkok day and lastPunch in Unix milliseconds. The daily board clears at 10:00 ICT. Each session spans midnight. The day field names the date the session began, and temporary closures only change availability. Availability updates are batched alongside new scores. For local-only collection use .venv/bin/python collector.py without --push, then serve site/ with python3 -m http.server 8000 --directory site. Run .venv/bin/python -m unittest -v for offline tests.
 
+## Review LED readings
+
+In automatic three-digit mode, the reader moves the entire segment grid up to three pixels in each direction and samples the green channel inside bright red LEDs. A cutoff relative to the brightest strokes separates illuminated segments from glare. Ambiguous segments are rejected. If the synchronized player view gives a different readable value, that sample cannot confirm a punch. The player check is skipped when photos are disabled, in probe mode and for manual boxes or scan mode.
+
+To check existing scores against their photos, run this read-only report from the collector checkout.
+
+    .venv/bin/python audit_scores.py
+
+Inspect each flagged JPEG before editing. A photo can be ambiguous, and older photos taken before confirmation can show an intermediate number. Scores without photos are skipped. Back up the database before applying reviewed changes. Substitute the actual UUID and scores below.
+
+    sqlite3 .state/scores.db ".backup '.state/before-review.db'"
+    .venv/bin/python audit_scores.py --fix UUID:OLD:NEW
+
+Repeat --fix in one command for an atomic batch. Every old score must match SQLite and the revised reader must confirm each new value. The tool preserves photos and timestamps, recalculates record flags and leaves publication to the collector. The test data in led_samples.json contains only PNG crops of the LED area from the published December 18 photos.
+
 ## Recover a missed record
 
 Run on the collector host using a full 16:9 screenshot with a verified final score and Thai local time. The command previews by default. Add --apply to store the score and a face-blurred player crop for publication by the running service. It refuses mismatched digits, duplicate scores within one minute and scores that were not daily records at the supplied time. Existing hits and images remain intact.

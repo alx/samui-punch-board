@@ -97,6 +97,43 @@ def score_levels(core,points,left,top):
     return [int(core[y-top-1:y-top+2,x-left-1:x-left+2].sum()) for x,y in points]
 
 
+# Sample every possible translation of the entire display together. Moving
+# individual digits independently can turn glare into a valid extra stroke.
+_OFFSETS=np.array([(x,y) for y in range(-3,4) for x in range(-3,4)])
+_GRID=np.asarray(SCORE_POINTS).reshape(1,21,2)+_OFFSETS[:,None,:]-(149,215)
+_DIGITS={sum(1<<i for i,k in enumerate('abcdefg') if k in code):str(d)
+         for d,code in enumerate(CODES)}
+_DIGITS[0]=' '
+
+
+def full_score(tile,threshold):
+    # The green channel retains contrast inside the saturated red halo.
+    # Preserve the pure-red response of non-blooming LED segments.
+    b,g,r=cv2.split(tile.astype(np.int16))
+    light=np.where(r>=threshold,g,0)
+    if (light>=175).sum()<20:
+        light[(r>=threshold)&(r-g>=105)&(r-b>=85)&(g<100)]=255
+    smooth=cv2.blur(light.astype(np.float32),(3,3))
+    levels=smooth[_GRID[:,:,1]+19,_GRID[:,:,0]+44]
+    # Even a single 1 needs two lit strokes. Ignore the brightest outlier.
+    peak=float(np.partition(levels.max(axis=0),-2)[-2])
+    if peak<180 or smooth.std()<12:
+        return None
+    cutoff=max(170,peak*.82)
+    # Choose the alignment with the strongest simultaneous strokes, before
+    # decoding. Never shift to force an otherwise invalid pattern to match.
+    strength=np.maximum(levels-cutoff+20,0).sum(axis=1)
+    best=int(strength.argmax())
+    samples=levels[best]
+    if np.min(np.abs(samples-cutoff))<5:
+        return None
+    masks=(samples.reshape(3,7)>=cutoff) @ (1<<np.arange(7))
+    digits=''.join(_DIGITS.get(mask,'?') for mask in masks).lstrip()
+    if not digits.isdigit():
+        return None
+    return int(digits)
+
+
 def read_panel(frame,center,threshold):
     value,box=read_aligned(frame,center,threshold)
     if value is not None:
@@ -127,17 +164,9 @@ def read_aligned(frame,center,threshold):
     if ((r-g>32)&(r-b>20)&(r>145)).sum()<10:
         return None,None
     box=(left,top,56,32)
-    cells=[]
-    for points in score_points(center):
-        levels=score_levels(core,points,left,top)
-        if max(levels)<3:
-            cells.append(' ')
-            continue
-        code=''.join(c for c,n in zip('abcdefg',levels) if n>=5)
-        cells.append(str(CODES.index(code)) if code in CODES and 4 not in levels else '?')
-    result=''.join(cells).lstrip()
-    if result.isdigit():
-        return int(result),box
+    value=full_score(tile,threshold)
+    if value is not None:
+        return value,box
     # Only use the small font if there is no light in the upper score band.
     # This prevents the bottom loops of 888 from registering as three zeros.
     if core[2:10,3:-2].sum()>8:
@@ -158,6 +187,17 @@ def read_aligned(frame,center,threshold):
     if result.isdigit():
         return int(result),box
     return None,None
+
+
+def photo_score(player,center=DEFAULT_CENTER,threshold=165):
+    """Project the synchronized 480x360 player view back to OCR coordinates."""
+    if player is None or player.shape[:2]!=(360,480):
+        return None
+    # Invert the two normalized FFmpeg crops in decode_frames.
+    mapping=np.float32([[.19*960/W,0,(.693-.50)*960],
+                        [0,.293*540/H,(.06-.12)*540]])
+    frame=cv2.warpAffine(player,mapping,(W,H),flags=cv2.INTER_LINEAR|cv2.WARP_INVERSE_MAP)
+    return read_panel(frame,center,threshold)[0]
 
 
 def load_center():
@@ -710,6 +750,13 @@ def main():
         # Both views come from the same decoded video frame.
         player=history[-1] if history else None
         display_box=args.box or box
+        if v and player is not None and not args.box and not args.scan and args.digits==3:
+            # Treat a disagreement as a dropped sample. A lower-resolution
+            # view that cannot decode the digits supplies no contrary evidence.
+            check=photo_score(player,args.center,args.threshold)
+            if check is not None and check!=v:
+                logging.debug('LED disagreement: panel %s, player %s',v,check)
+                v=None
         seen_led |= v is not None
         if i%6 == 0:
             previous=machine.state

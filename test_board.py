@@ -3,6 +3,34 @@ from types import SimpleNamespace
 from collector import *
 
 class Tests(unittest.TestCase):
+    def test_published_led_crops(self):
+        import base64
+        # Only the 42x24 display region from the December 18 player photos.
+        for expected,png in json.loads((ROOT/'led_samples.json').read_text()).items():
+            with self.subTest(score=expected):
+                player=np.zeros((360,480,3),np.uint8)
+                crop=cv2.imdecode(np.frombuffer(base64.b64decode(png),np.uint8),1)
+                player[70:94,236:278]=crop
+                self.assertEqual(photo_score(player),int(expected))
+
+    def test_reviewed_corrections(self):
+        from audit_scores import correct
+        from unittest.mock import patch
+        db=database(':memory:')
+        for key,score,level in [('a',798,1),('b',998,1),('c',875,-1)]:
+            db.execute('INSERT INTO hits VALUES(?,?,?)',(key,score,ord(key)*1000))
+            db.execute('INSERT INTO captures VALUES(?,?,?)',(key,level,b'photo'))
+        db.commit()
+        with patch('audit_scores.read_photo',return_value=599):
+            with self.assertRaises(ValueError):
+                correct(db,['b:998:599','c:875:600'])
+            self.assertEqual(db.execute("SELECT score FROM hits WHERE id='b'").fetchone(),(998,))
+            correct(db,['b:998:599'])
+            self.assertEqual(db.execute('SELECT score,historic FROM hits JOIN captures USING(id) ORDER BY at').fetchall(),
+                             [(798,1),(599,-1),(875,1)])
+            with self.assertRaises(ValueError):
+                correct(db,['b:998:599'])
+
     def test_brief_false_cover(self):
         machine=Machine()
         for i in range(3):
@@ -39,7 +67,7 @@ class Tests(unittest.TestCase):
     def test_record_uses_confirmation_frame_and_matching_box(self):
         from unittest.mock import patch
         import collector
-        values=[0]*6+[75,153,290]+[414]*10
+        values=[0]*6+[998]*10+[75,153,290]+[414]*10
         def replay(source,backend,history):
             for i,value in enumerate(values):
                 history.append(np.full((360,480,3),i,np.uint8))
@@ -52,6 +80,7 @@ class Tests(unittest.TestCase):
                 patch.object(collector,'PAGE',Path(tmp)), \
                 patch.object(collector,'sessions',replay), \
                 patch.object(collector,'detect',lambda frame,args: frame), \
+                patch.object(collector,'photo_score',side_effect=lambda player,*_: 599 if int(player[0,0,0])<16 else 414), \
                 patch.object(collector,'panel_lit',return_value=True), \
                 patch.object(CameraSchedule,'observe',return_value=False), \
                 patch.object(threading,'Thread'), patch.object(sys,'argv',['collector.py']), \
