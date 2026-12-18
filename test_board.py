@@ -3,6 +3,33 @@ from types import SimpleNamespace
 from collector import *
 
 class Tests(unittest.TestCase):
+    def test_record_uses_confirmation_frame_and_matching_box(self):
+        from unittest.mock import patch
+        import collector
+        values=[0]*6+[75,153,290]+[414]*10
+        def replay(source,backend,history):
+            for i,value in enumerate(values):
+                history.append(np.full((360,480,3),i,np.uint8))
+                yield i,(value,(100+i,196,56,32))
+        with tempfile.TemporaryDirectory() as tmp, \
+                tempfile.TemporaryFile() as lock, closing(database(':memory:')) as db, \
+                patch.object(collector,'open',return_value=lock,create=True), \
+                patch.object(collector,'database',return_value=db), \
+                patch.object(collector,'STATE',Path(tmp)), \
+                patch.object(collector,'PAGE',Path(tmp)), \
+                patch.object(collector,'sessions',replay), \
+                patch.object(collector,'detect',lambda frame,args: frame), \
+                patch.object(collector,'panel_lit',return_value=True), \
+                patch.object(CameraSchedule,'observe',return_value=False), \
+                patch.object(threading,'Thread'), patch.object(sys,'argv',['collector.py']), \
+                patch.object(collector,'player_jpeg',return_value=b'new') as encode:
+            collector.main()
+            encode.assert_called_once()
+            player,box=encode.call_args.args
+            self.assertEqual(int(player[0,0,0]),len(values)-1)
+            self.assertEqual(box,(100+len(values)-1,196,56,32))
+            self.assertEqual(db.execute('SELECT score FROM hits').fetchall(),[(414,)])
+
     def test_full_size_scores(self):
         from calibrate import fit_eights, fit_zero
         # Slanted digit outlines in the 338 x 293 camera crop, clockwise

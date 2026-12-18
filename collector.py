@@ -684,18 +684,18 @@ def main():
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         db=database(STATE/'scores.db')
         threading.Thread(target=sync,args=(args.push,machine),daemon=True).start()
-    history = None if args.probe or args.no_photos else deque(maxlen=16)
-    boxes=deque(maxlen=16)
+    history = None if args.probe or args.no_photos else deque(maxlen=1)
     camera=CameraSchedule()
     for i,frame in sessions(args.source, args.backend, history):
         if i == 0:
             detector = Punch()
             machine.reset()
-            boxes.clear()
             seen_led = False
             covered = False
         v,box=detect(frame,args)
-        boxes.append(args.box or box)
+        # Both views come from the same decoded video frame.
+        player=history[-1] if history else None
+        display_box=args.box or box
         seen_led |= v is not None
         if i%6 == 0:
             previous=machine.state
@@ -706,7 +706,7 @@ def main():
             # Export the new state and the matching still together.
             with machine.lock:
                 machine.observe(covered, seen_led or illuminated, now)
-                if history and camera.observe(db,machine.state,now,history[-1],boxes[-1]):
+                if player is not None and camera.observe(db,machine.state,now,player,display_box):
                     machine.publish_now.set()
             if previous!=machine.state:
                 logging.info('Machine %s (panel=%s, covered=%s, LED=%s)',machine.state,illuminated,covered,v)
@@ -719,7 +719,7 @@ def main():
             logging.info('Machine %s LED %s box %s punch %s',machine.status(time.time())['state'],v,box,result)
         if result and not args.probe:
             now=int(time.time()*1000)
-            record(db,result,now,history[0] if history else None,boxes[0])
+            record(db,result,now,player,display_box)
             logging.info('Punch %d',result)
 
 

@@ -82,9 +82,9 @@ The collector samples the fixed machine crop once per second. Six consecutive si
 
 The JSON machine object has a state of closed, open or unknown and observedAt in Unix milliseconds. The collector reports changes on its next publish cycle and refreshes the observation about every ten minutes. The website ignores observations older than twenty minutes. Rankings stay visible through closures.
 
-A strict daily or all-time high saves one JPEG of the player area about 2.5 seconds before score confirmation. The daily and all-time boards share the image when the same punch sets both records. Select a thumbnail to enlarge it. Earlier records keep their photos in SQLite and the captures directory even after leaving the top 50. Ties and ordinary scores do not create photos. Pre-upgrade punches have no images.
+A strict daily or all-time high saves one JPEG of the player area from the frame that confirms the stable final score. Existing photos taken before confirmation are preserved. The daily and all-time boards share the image when the same punch sets both records. Select a thumbnail to enlarge it. Earlier records keep their photos in SQLite and the captures directory even after leaving the top 50. Ties and ordinary scores do not create photos. Pre-upgrade punches have no images.
 
-Record images are public on GitHub Pages and remain in Git history. Automatic blur covers detected frontal and profile faces but may miss faces, bystanders and other identifying details. Append --no-photos to OPTIONS in .state/options and restart the service to disable future captures. Only recent frames are buffered in memory. Back up .state/scores.db including its captures table.
+Record images are public on GitHub Pages and remain in Git history. Automatic blur covers detected frontal and profile faces but may miss faces, bystanders and other identifying details. Append --no-photos to OPTIONS in .state/options and restart the service to disable future captures. Only the current player frame is retained for capture. Back up .state/scores.db including its captures table.
 
 When updating a running installation after website changes, stop punch-board, fast-forward both the main checkout and the nested site/ gh-pages checkout, install requirements.txt, then restart. OpenCV 4.x runs the bundled YuNet model locally.
 
