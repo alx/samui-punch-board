@@ -44,9 +44,23 @@ class Tests(unittest.TestCase):
                     server.shutdown()
                     thread.join()
 
+    def test_overnight(self):
+        db=database(':memory:')
+        midnight=dt.datetime(2026,12,18,tzinfo=ICT)
+        before=int(midnight.timestamp()*1000)-1000
+        record(db,910,before,None)
+        record(db,810,before+2000,np.full((360,480,3),90,np.uint8))
+        data=snapshot(db,midnight.replace(hour=9,minute=59,second=59))
+        self.assertEqual(data['day'],'2026-12-17')
+        self.assertEqual(data['today']['total'],2)
+        self.assertNotIn('photo',data['today']['rows'][1])
+        new=snapshot(db,midnight.replace(hour=10))
+        self.assertEqual(new['today']['total'],0)
+        self.assertEqual(new['all']['total'],2)
+
     def test_record_photos(self):
         db=database(':memory:')
-        now=dt.datetime(2026,12,18,0,0,1,tzinfo=ICT)
+        now=dt.datetime(2026,12,18,10,0,1,tzinfo=ICT)
         at=int(now.timestamp()*1000)
         img=np.full((360,480,3),90,np.uint8)
         first=record(db,910,at-2000,img)
@@ -124,7 +138,7 @@ class Tests(unittest.TestCase):
         self.assertEqual([x for i,v in enumerate(values) if (x:=p.feed(v,i/6))],[810,810])
     def test_publish(self):
         db=database(':memory:')
-        now=dt.datetime(2026,12,18,0,0,1,tzinfo=ICT)
+        now=dt.datetime(2026,12,18,10,0,1,tzinfo=ICT)
         stamp=int(now.timestamp()*1000)
         db.executemany('INSERT INTO hits VALUES(?,?,?)',[('a',950,stamp-2000),('b',810,stamp),('c',888,stamp)])
         data=snapshot(db,now)

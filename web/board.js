@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 let data, period='today', loading=false,day;
 const zone={timeZone:'Asia/Bangkok'};
 const date=t=>new Date(t).toLocaleDateString('sv-SE',zone);
+const sessionDay=t=>date(t-10*3600000);
 const clock=t=>new Date(t).toLocaleTimeString('en-GB',zone);
 const stamp=t=>date(t)+' · '+clock(t);
 const paths=['4,0 30,0 25,5 9,5','33,2 33,26 28,23 28,7','33,30 33,54 28,49 28,33','4,56 30,56 25,51 9,51','1,30 6,33 6,49 1,54','1,2 6,7 6,23 1,26','2,28 8,25 26,25 32,28 26,31 8,31'];
@@ -36,7 +37,7 @@ function render(){
  machineStatus();
  document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===period)));
  const empty={rows:[],total:0};
- const groups={today:data?.day===date(Date.now())?data.today:empty,all:data?.all||empty};
+ const groups={today:data?.day===sessionDay(Date.now())?data.today:empty,all:data?.all||empty};
  for(const k of ['today','all']){
   const hit=groups[k].rows[0],value=String(hit?.score||'---');
   const card=$(k).closest('article'),shot=photo(hit);
@@ -44,13 +45,13 @@ function render(){
   if(shot)card.append(shot);
   $(k).setAttribute('aria-label',value);
   $(k).innerHTML=[...value].map(v=>'<svg viewBox="0 0 34 56">'+paths.map((p,j)=>'<polygon points="'+p+'" fill="currentColor" opacity="'+((codes[+v]||'g').includes('abcdefg'[j])?1:.1)+'"/>').join('')+'</svg>').join('');
-  $(k).nextElementSibling.textContent=hit?stamp(hit.at):k==='today'?'Resets at midnight ICT':'No record yet';
+  $(k).nextElementSibling.textContent=hit?stamp(hit.at):k==='today'?'Resets at 10:00 ICT':'No record yet';
  }
  const {rows,total}=groups[period], list=$('rows');
  $('count').textContent=total+' punch'+(total===1?'':'es')+(total>50?' · Top 50':'');
  list.className=rows.length?'list':'empty';
  list.replaceChildren();
- if(!rows.length)list.textContent=!data?'Waiting for scores…':period==='today'?'No punches recorded today':'No punches recorded yet';
+ if(!rows.length)list.textContent=!data?'Waiting for scores…':period==='today'?'No punches this session':'No punches recorded yet';
  rows.forEach((h,i)=>{
   const row=document.createElement('div');row.className='row';
   ['#'+(i+1),h.score,period==='today'?clock(h.at):stamp(h.at)].forEach((value,k)=>{
@@ -79,7 +80,7 @@ async function refresh(){
 function tick(){
  machineStatus();
  $('time').textContent=clock(Date.now())+' ICT';
- const d=date(Date.now());if(day!==d){day=d;render();refresh()}
+ const d=sessionDay(Date.now());if(day!==d){day=d;render();refresh()}
 }
 document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{period=b.dataset.key;render()});
 $('play').onclick=()=>{

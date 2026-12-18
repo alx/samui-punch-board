@@ -114,8 +114,14 @@ def player_jpeg(image):
     return encoded.tobytes() if ok else None
 
 
+def session_start(now):
+    local=now.astimezone(ICT)
+    start=local.replace(hour=10,minute=0,second=0,microsecond=0)
+    return start if local>=start else start-dt.timedelta(days=1)
+
+
 def record(db, score, at, player):
-    day=dt.datetime.fromtimestamp(at/1000,ICT).replace(hour=0,minute=0,second=0,microsecond=0)
+    day=session_start(dt.datetime.fromtimestamp(at/1000,ICT))
     start=int(day.timestamp()*1000)
     with db:
         daily=db.execute('SELECT max(score) FROM hits WHERE at>=?',(start,)).fetchone()[0] or 0
@@ -190,7 +196,7 @@ class Machine:
 
 
 def snapshot(db,now,machine=None):
-    day=now.astimezone(ICT).replace(hour=0,minute=0,second=0,microsecond=0)
+    day=session_start(now)
     def top(start):
         rows=db.execute('SELECT hits.id,score,at,historic FROM hits LEFT JOIN captures USING(id) WHERE at>=? ORDER BY score DESC,at,hits.id LIMIT 50',(start,))
         return dict(total=db.execute('SELECT count(*) FROM hits WHERE at>=?',(start,)).fetchone()[0],

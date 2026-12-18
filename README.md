@@ -62,7 +62,7 @@ Clear .state/options to restore automatic detection. Use --digits 4 for four dig
 
 The computer must stay awake. Git uses the local gh login. If the desktop keyring is locked after logout, commits can queue until credentials are available. Keep a single writer. Never edit site/scores.json on GitHub since it is generated. If a non-fast-forward push fails, review site/ with git fetch and git status before reconciling changes. No credentials are embedded in the code.
 
-Back up .state/scores.db. It is the authoritative full history, excluded from Git. JSON contains the top 50 for today and all time, counts, Bangkok day and lastPunch in Unix milliseconds. The daily board clears at 00:00 ICT. Availability updates are batched alongside new scores. For local-only collection use .venv/bin/python collector.py without --push, then serve site/ with python3 -m http.server 8000 --directory site. Run .venv/bin/python -m unittest -v for offline tests.
+Back up .state/scores.db. It is the authoritative full history, excluded from Git. JSON contains the top 50 for today and all time, counts, Bangkok day and lastPunch in Unix milliseconds. The daily board clears at 10:00 ICT. Each session spans midnight. The day field names the date the session began, and temporary closures only change availability. Availability updates are batched alongside new scores. For local-only collection use .venv/bin/python collector.py without --push, then serve site/ with python3 -m http.server 8000 --directory site. Run .venv/bin/python -m unittest -v for offline tests.
 
 ## Machine availability and record photos
 
