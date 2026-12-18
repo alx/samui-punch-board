@@ -9,7 +9,7 @@
   },
   "day": "2026-12-18",
   "today": {
-    "total": 50,
+    "total": 51,
     "rows": [
       {
         "id": "44e689ef-885c-4dc4-a435-dd3c781d4883",
@@ -405,6 +405,15 @@
         "allTimeRecord": true
       },
       {
+        "id": "2fbf276e-f53a-46b1-9aec-8ec205b7f253",
+        "score": 148,
+        "at": 1797612088972,
+        "source": "Reader",
+        "photo": "captures/2fbf276e-f53a-46b1-9aec-8ec205b7f253.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
         "id": "653ffaaa-2b52-42c9-be5c-4a61d9ddb1be",
         "score": 143,
         "at": 1797603747886,
@@ -443,22 +452,13 @@
         "at": 1797607309851,
         "source": "Reader",
         "photo": "captures/036c0fa7-1b1a-4841-a98e-301b637f0e9f.jpg",
-        "dailyRecord": false,
-        "allTimeRecord": false
-      },
-      {
-        "id": "52713b28-bde1-4b60-a1ef-aeb8e32c0975",
-        "score": 12,
-        "at": 1797607304454,
-        "source": "Reader",
-        "photo": "captures/52713b28-bde1-4b60-a1ef-aeb8e32c0975.jpg",
         "dailyRecord": false,
         "allTimeRecord": false
       }
     ]
   },
   "all": {
-    "total": 50,
+    "total": 51,
     "rows": [
       {
         "id": "44e689ef-885c-4dc4-a435-dd3c781d4883",
@@ -854,6 +854,15 @@
         "allTimeRecord": true
       },
       {
+        "id": "2fbf276e-f53a-46b1-9aec-8ec205b7f253",
+        "score": 148,
+        "at": 1797612088972,
+        "source": "Reader",
+        "photo": "captures/2fbf276e-f53a-46b1-9aec-8ec205b7f253.jpg",
+        "dailyRecord": false,
+        "allTimeRecord": false
+      },
+      {
         "id": "653ffaaa-2b52-42c9-be5c-4a61d9ddb1be",
         "score": 143,
         "at": 1797603747886,
@@ -894,17 +903,8 @@
         "photo": "captures/036c0fa7-1b1a-4841-a98e-301b637f0e9f.jpg",
         "dailyRecord": false,
         "allTimeRecord": false
-      },
-      {
-        "id": "52713b28-bde1-4b60-a1ef-aeb8e32c0975",
-        "score": 12,
-        "at": 1797607304454,
-        "source": "Reader",
-        "photo": "captures/52713b28-bde1-4b60-a1ef-aeb8e32c0975.jpg",
-        "dailyRecord": false,
-        "allTimeRecord": false
       }
     ]
   },
-  "lastPunch": 1797611613659
+  "lastPunch": 1797612088972
 }
