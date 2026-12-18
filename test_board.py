@@ -3,6 +3,45 @@ from types import SimpleNamespace
 from collector import *
 
 class Tests(unittest.TestCase):
+    def test_auto_fallback_resets_frame_index(self):
+        from unittest.mock import patch, call
+        with patch('collector.frames', side_effect=[TimeoutError(),iter(['first','second'])]) as start:
+            with closing(sessions(URL,'auto')) as stream:
+                self.assertEqual(next(stream),(0,'first'))
+                self.assertEqual(next(stream),(1,'second'))
+            self.assertEqual(start.call_args_list,[call(URL,'streamlink'),call(URL,'yt-dlp')])
+
+    def test_forced_backend_retries(self):
+        from unittest.mock import patch, call
+        with patch('collector.frames', side_effect=[EOFError(),iter(['frame'])]) as start, \
+                patch('collector.time.sleep') as sleep:
+            with closing(sessions(URL,'streamlink')) as stream:
+                self.assertEqual(next(stream),(0,'frame'))
+            self.assertEqual(start.call_args_list,[call(URL,'streamlink')]*2)
+            sleep.assert_called_once_with(5)
+
+    def test_streamlink_pipe(self):
+        # Exercise the actual Streamlink API and FFmpeg without contacting YouTube.
+        from functools import partial
+        from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+        with tempfile.TemporaryDirectory() as directory:
+            sp.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=red:s=640x360:r=12',
+                    '-t','3','-c:v','mpeg2video','-g','12','-hls_time','1','-f','hls','test.m3u8'],
+                   cwd=directory,check=True)
+            handler=partial(SimpleHTTPRequestHandler,directory=directory)
+            with ThreadingHTTPServer(('127.0.0.1',0),handler) as server:
+                thread=threading.Thread(target=server.serve_forever,daemon=True)
+                thread.start()
+                try:
+                    url=f'hls://http://127.0.0.1:{server.server_port}/test.m3u8'
+                    with closing(frames(url,'streamlink')) as stream:
+                        frame=next(stream)
+                        self.assertEqual(frame.shape,(H,W,3))
+                        self.assertGreater(frame[:,:,2].mean(),200)
+                finally:
+                    server.shutdown()
+                    thread.join()
+
     def test_video(self):
         opts=SimpleNamespace(box=None,threshold=165,digits=3)
         frame=cv2.imread(str(ROOT/'web/cam.webp'))

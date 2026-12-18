@@ -1,6 +1,19 @@
 # Punch Board · Koh Samui
 
-The collector runs continuously on Linux. It uses yt-dlp to resolve the YouTube stream and FFmpeg to decode six frames per second, even when nobody has the leaderboard open. The Python process searches for red seven-segment digits inside the fixed tarp area. It stores scores and timestamps in local SQLite, exports JSON, and pushes changed rankings to GitHub Pages. No video is uploaded. The supplied daytime reference is a static public page cover and test fixture.
+The collector runs continuously on Linux. It opens YouTube Live with the Streamlink Python API, falls back to yt-dlp, and uses FFmpeg to decode six frames per second, even when nobody has the leaderboard open. The Python process searches for red seven-segment digits inside the fixed tarp area. It stores scores and timestamps in local SQLite, exports JSON, and pushes changed rankings to GitHub Pages. No video is uploaded. The supplied daytime reference is a static public page cover and test fixture.
+
+## Update an existing collector on lamai270
+
+Run in the main Git checkout, outside the nested site/ directory. Keep only one publisher active.
+
+    git pull --ff-only origin main
+    .venv/bin/python -m pip install -r requirements.txt
+    systemctl --user restart punch-board
+    journalctl --user -fu punch-board
+
+The default `--backend auto` tries Streamlink first. It prefers 1080p then 720p, with best available as a fallback. If the reader fails, ends or FFmpeg stops producing bytes for 35 seconds, the collector switches to yt-dlp. When that connection ends, it retries Streamlink after a delay of 5–180 seconds. Each connection starts a fresh punch detector. Local clips bypass both readers.
+
+To test a single backend, run `.venv/bin/python collector.py --probe --backend streamlink` or replace `streamlink` with `yt-dlp`. To pin a service backend, append the flag to the OPTIONS value in .state/options, preserving calibration, and restart the service. Confirm the selected backend in the “Receiving video via” log entry.
 
 ## Install on lamai270
 
@@ -25,7 +38,7 @@ The last link is a read-only view in the private board. Its private browser-ente
     .venv/bin/python -m pip install -U -r requirements.txt
     .venv/bin/python collector.py --probe
 
-Press Ctrl+C to stop. Probe never inserts or pushes scores. Inspect .state/crop.png at night. It shows a 338 × 293 crop corresponding to x=69.3–88.3%, y=6–35.3% on the full frame. You can also use --probe --source clip.mp4. A covered machine should yield no reading. YouTube HTTP 403 or missing formats means the live feed could not be resolved. Check that the URL plays from your network and update yt-dlp with the pip command. The service reconnects with backoff.
+Press Ctrl+C to stop. Probe never inserts or pushes scores. Inspect .state/crop.png at night. It shows a 338 × 293 crop corresponding to x=69.3–88.3%, y=6–35.3% on the full frame. You can also use --probe --source clip.mp4. A covered machine should yield no reading. YouTube HTTP 403 or missing formats means the live feed could not be resolved. Check that the URL plays from your network and update Streamlink and yt-dlp with the pip command. The service reconnects with backoff.
 
 ## Calibrate
 

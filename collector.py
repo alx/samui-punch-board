@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read the Koh Samui punch machine. No live video or signed URLs go to Git."""
 import argparse, datetime as dt, json, logging, os, select, sqlite3, subprocess as sp
+from contextlib import ExitStack, closing
 import sys, time, threading, uuid, fcntl
 from pathlib import Path
 import cv2
@@ -138,16 +139,53 @@ def sync(push):
             logging.warning('Sync failed (%s), will retry. Check Git credentials and branch.',type(exc).__name__)
         time.sleep(5)
 
-def frames(source):
-    if source.startswith('https://www.youtube.com/'):
-        source=sp.check_output([sys.executable,'-m','yt_dlp','--no-playlist','--quiet',
-                '--compat-options','no-certifi','--js-runtimes','node','--socket-timeout','15','-f','bestvideo[height<=1080]/best',
-                '-g',source],timeout=90,text=True).splitlines()[0]
+def pipe_streamlink(url):
+    """Run in a child so even a blocked plugin or read can be stopped."""
+    from streamlink import Streamlink
+    session = Streamlink()
+    session.set_option('http-timeout', 15)
+    session.set_option('stream-timeout', 20)
+    streams = session.streams(url)
+    quality = next((q for q in ('1080p', '1080p60', '720p', '720p60', 'best')
+                    if q in streams), None)
+    if quality is None:
+        raise RuntimeError('No playable stream')
+    print(f'Streamlink selected {quality}', file=sys.stderr, flush=True)
+    with closing(streams[quality].open()) as stream:
+        while chunk := stream.read(65536):
+            sys.stdout.buffer.write(chunk)
+            sys.stdout.buffer.flush()
+
+
+def stop_child(proc):
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait()
+    proc.stdout.close()
+
+
+def frames(source, backend='yt-dlp'):
+    with ExitStack() as children:
+        pipe = None
+        if backend == 'streamlink':
+            reader = sp.Popen([sys.executable, __file__, '--pipe-streamlink', source],
+                              stdout=sp.PIPE, stdin=sp.DEVNULL)
+            children.callback(stop_child, reader)
+            pipe = reader.stdout
+            source = 'pipe:0'
+        elif backend == 'yt-dlp' and source.startswith('https://www.youtube.com/'):
+            source = sp.check_output([sys.executable,'-m','yt_dlp','--no-playlist','--quiet',
+                '--compat-options','no-certifi','--js-runtimes','node','--socket-timeout','15',
+                '-f','bestvideo[height<=1080]/best','-g',source],timeout=90,text=True).splitlines()[0]
+        yield from decode_frames(source, pipe)
+
+
+def decode_frames(source, pipe):
     # Coordinates relative to the 1780 x 1001 daytime reference.
     vf='fps=6,crop=iw*0.19:ih*0.293:iw*0.693:ih*0.06,scale=338:293'
     p=sp.Popen(['ffmpeg','-nostdin','-loglevel','error','-threads','2','-i',source,
                 '-an','-vf',vf,'-pix_fmt','bgr24','-f','rawvideo','pipe:1'],
-               stdout=sp.PIPE,stderr=sp.DEVNULL,bufsize=0)
+               stdin=pipe,stdout=sp.PIPE,stderr=sp.DEVNULL,bufsize=0)
     try:
         while True:
             data=bytearray()
@@ -160,12 +198,39 @@ def frames(source):
                 data.extend(chunk)
             yield np.frombuffer(data,np.uint8).reshape(H,W,3)
     finally:
-        p.kill()
-        p.wait()
-        p.stdout.close()
+        stop_child(p)
+
+def sessions(source, backend):
+    """Yield a fresh frame index for each connection. Never join two punches."""
+    if not source.startswith('https://www.youtube.com/'):
+        try:
+            yield from enumerate(frames(source, 'direct'))
+        except EOFError:
+            return
+        return
+    choices = ('streamlink', 'yt-dlp') if backend == 'auto' else (backend,)
+    backoff = 5
+    while True:
+        for name in choices:
+            logging.info('Connecting via %s', name)
+            try:
+                for i, frame in enumerate(frames(source, name)):
+                    if i == 0:
+                        logging.info('Receiving video via %s', name)
+                    if i == 60:
+                        backoff = 5
+                    yield i, frame
+            except (OSError, sp.SubprocessError, EOFError, IndexError) as exc:
+                logging.warning('%s stopped (%s)', name, type(exc).__name__)
+        logging.warning('Reconnecting in %ds', backoff)
+        time.sleep(backoff)
+        backoff = min(180, backoff*2)
+
 
 def main():
     parser=argparse.ArgumentParser()
+    parser.add_argument('--backend', choices=['auto','streamlink','yt-dlp'], default='auto',
+                        help='YouTube reader (auto tries Streamlink then yt-dlp)')
     parser.add_argument('--push',action='store_true')
     parser.add_argument('--probe',action='store_true',help='Only inspect frames and save local crop')
     parser.add_argument('--source',default=URL)
@@ -189,34 +254,29 @@ def main():
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         db=database(STATE/'scores.db')
         threading.Thread(target=sync,args=(args.push,),daemon=True).start()
-    backoff=5
-    while True:
-        try:
-            detector=Punch()
-            logging.info('Connecting to stream')
-            for i,frame in enumerate(frames(args.source)):
-                if i==0:
-                    logging.info('Receiving video')
-                if i>60:
-                    backoff=5
-                v,box=detect(frame,args)
-                result=detector.feed(v,i/6)
-                if args.probe and (i%6==0 or result):
-                    cv2.imwrite(str(STATE/'crop.png'),frame)
-                    logging.info('LED %s box %s punch %s',v,box,result)
-                if result and not args.probe:
-                    now=int(time.time()*1000)
-                    with db:
-                        db.execute('INSERT INTO hits VALUES(?,?,?)',(str(uuid.uuid4()),result,now))
-                    logging.info('Punch %d',result)
-        except (OSError,sp.SubprocessError,EOFError,IndexError) as exc:
-            if args.source!=URL:
-                if isinstance(exc,EOFError):
-                    return
-                raise
-            logging.warning('Stream unavailable (%s), retry in %ds',type(exc).__name__,backoff)
-            time.sleep(backoff)
-            backoff=min(180,backoff*2)
+    for i,frame in sessions(args.source, args.backend):
+        if i == 0:
+            detector = Punch()
+        v,box=detect(frame,args)
+        result=detector.feed(v,i/6)
+        if args.probe and (i%6==0 or result):
+            cv2.imwrite(str(STATE/'crop.png'),frame)
+            logging.info('LED %s box %s punch %s',v,box,result)
+        if result and not args.probe:
+            now=int(time.time()*1000)
+            with db:
+                db.execute('INSERT INTO hits VALUES(?,?,?)',(str(uuid.uuid4()),result,now))
+            logging.info('Punch %d',result)
+
 
 if __name__=='__main__':
-    main()
+    if len(sys.argv)==3 and sys.argv[1]=='--pipe-streamlink':
+        try:
+            pipe_streamlink(sys.argv[2])
+        except BrokenPipeError:
+            pass
+        except Exception as exc:
+            # Plugin exception messages can contain signed media URLs.
+            sys.exit(f'Streamlink failed ({type(exc).__name__})')
+    else:
+        main()
