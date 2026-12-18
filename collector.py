@@ -34,7 +34,79 @@ def decode(mask, digits):
         result += str(CODES.index(code))
     return int(result) if result else None
 
+# Rightmost zero centre in the 338x293 FFmpeg crop. Digit pitch accounts
+# for the camera's tilt. The score rises slightly from left to right.
+DEFAULT_CENTER=(150,215)
+LAMPS=((108,134,46,27),(92,245,29,35),(132,242,33,34))
+PROBES=((1,-5),(5,-3),(4,2),(-1,5),(-5,3),(-4,-2),(0,0))
+
+
+def panel_lit(frame,center=DEFAULT_CENTER):
+    dx,dy=center[0]-149,center[1]-215
+    lights=[]
+    for x,y,w,h in LAMPS:
+        tile=frame[y+dy:y+dy+h,x+dx:x+dx+w]
+        white=(tile.min(axis=2)>188).mean()
+        lights.append(.045<white<.85)
+    # Require the top strip and at least one lower lamp, not a single reflection.
+    return lights[0] and any(lights[1:])
+
+
+def digit_centers(center):
+    x,y=center
+    return [(x-33,y+3),(x-16,y+2),(x,y)]
+
+
+def led_core(frame,threshold):
+    b,g,r=cv2.split(frame.astype(np.int16))
+    # Overexposed segments are warm white inside a red halo. Do not
+    # mistake that halo for the middle bar of a zero.
+    hot=(r>=max(225,threshold)) & (g>=175) & (r>=b-8)
+    red=(r>=threshold) & (r-g>=105) & (r-b>=85) & (g<100)
+    return hot | red
+
+
+def read_panel(frame,center,threshold):
+    x,y=center
+    left,top=x-42,y-10
+    tile=frame[top:y+14,left:x+10]
+    core=led_core(tile,threshold)
+    b,g,r=cv2.split(tile.astype(np.int16))
+    if ((r-g>32)&(r-b>20)&(r>145)).sum()<10:
+        return None,None
+    result=''
+    for cx,cy in digit_centers(center):
+        i,j=cx-left,cy-top
+        levels=[core[j+v-1:j+v+2,i+u-1:i+u+2].sum() for u,v in PROBES]
+        if max(levels)<3 and not result:
+            continue
+        if any(n==4 for n in levels):
+            return None,None
+        code=''.join(c for c,n in zip('abcdefg',levels) if n>=5)
+        if code not in CODES:
+            return None,None
+        result+=str(CODES.index(code))
+    if not result:
+        return None,None
+    return int(result),(left,top,52,24)
+
+
+def load_center():
+    path=STATE/'calibration.json'
+    if path.exists():
+        try:
+            x,y=json.loads(path.read_text())['center']
+            if type(x) is int and type(y) is int and abs(x-149)<=15 and abs(y-215)<=15:
+                return x,y
+        except (ValueError,TypeError,KeyError,OSError):
+            pass
+        logging.warning('Invalid calibration. Using factory centre.')
+    return DEFAULT_CENTER
+
+
 def detect(frame, args):
+    if not args.box and args.digits==3 and not getattr(args,'scan',False):
+        return read_panel(frame,getattr(args,'center',DEFAULT_CENTER),args.threshold)
     b,g,r = cv2.split(frame.astype(np.int16))
     mask = ((r>=args.threshold)&(r-g>30)&(r-b>15)).astype('uint8')*255
     if args.box:
@@ -486,6 +558,7 @@ def main():
     parser.add_argument('--no-photos',action='store_true',help='Disable new record and hourly captures')
     parser.add_argument('--probe',action='store_true',help='Only inspect frames and save local crop')
     parser.add_argument('--source',default=URL)
+    parser.add_argument('--scan',action='store_true',help='Use the original red cluster search instead of calibrated digit positions')
     parser.add_argument('--digits',type=int,choices=[3,4],default=3)
     parser.add_argument('--threshold',type=int,default=165)
     parser.add_argument('--box',type=int,nargs=4,metavar=('X','Y','WIDTH','HEIGHT'))
@@ -501,6 +574,8 @@ def main():
     if not PAGE.exists():
         import shutil
         shutil.copytree(ROOT/'web',PAGE)
+    args.center=load_center()
+    logging.info('Panel centre %s, score mode %s',args.center,'manual' if args.box else 'calibrated' if args.digits==3 and not args.scan else 'scan')
     machine = Machine()
     if not args.probe:
         lock=open(STATE/'collector.lock','w')
@@ -526,8 +601,13 @@ def main():
             camera_due=min(now+60,(int(now)//3600+1)*3600)
         seen_led |= v is not None
         if i%6 == 0:
-            covered = tarp_visible(frame)
-            machine.observe(covered, seen_led, time.time())
+            previous=machine.state
+            illuminated=panel_lit(frame,args.center)
+            # Night lighting can tint the exposed panel blue like the tarp.
+            covered = not illuminated and tarp_visible(frame)
+            machine.observe(covered, seen_led or illuminated, time.time())
+            if previous!=machine.state:
+                logging.info('Machine %s (panel=%s, covered=%s, LED=%s)',machine.state,illuminated,covered,v)
             seen_led = False
             if covered and v is None:
                 detector = Punch()

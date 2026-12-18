@@ -157,8 +157,59 @@ class Tests(unittest.TestCase):
             m.observe(False,False,start+i)
         self.assertEqual(m.status(start+99)['state'],'unknown')
 
+    def test_calibration(self):
+        import calibrate
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        import io
+        # A small luminous ring with a red halo, on the right of a blank display.
+        frame=np.zeros((H,W,3),np.uint8)
+        for x,y,w,h in LAMPS:
+            frame[y+6:y+18,x+5:x+18]=255
+        self.assertTrue(panel_lit(frame))
+        self.assertIsNone(read_panel(frame,DEFAULT_CENTER,165)[0])
+        machine=Machine()
+        for i in range(3):
+            machine.observe(False,panel_lit(frame),100+i)
+        self.assertEqual(machine.state,'open')
+        x,y=DEFAULT_CENTER
+        frame[y-9:y+10,x-9:x+10]=(100,100,180)
+        cv2.rectangle(frame,(x-5,y-5),(x+5,y+5),(230,230,255),3)
+        self.assertEqual(calibrate.fit_zero(frame),DEFAULT_CENTER)
+        self.assertEqual(read_panel(frame,DEFAULT_CENTER,165)[0],0)
+        shifted=np.roll(frame,(5,-6),axis=(0,1))
+        self.assertEqual(calibrate.fit_zero(shifted),(x-6,y+5))
+        with tempfile.TemporaryDirectory() as d,patch.object(calibrate,'STATE',Path(d)), \
+                patch('sys.argv',['calibrate.py','--apply']),redirect_stdout(io.StringIO()):
+            with patch.object(calibrate,'sample',return_value=[shifted]*7):
+                self.assertEqual(calibrate.main(),0)
+            saved=Path(d)/'calibration.json'
+            self.assertEqual(json.loads(saved.read_text())['center'],[x-6,y+5])
+            with patch.object(calibrate,'sample',return_value=[np.zeros_like(frame)]*10):
+                self.assertEqual(calibrate.main(),1)
+            self.assertEqual(json.loads(saved.read_text())['center'],[x-6,y+5])
+
+    def test_small_digits(self):
+        punch=Punch()
+        results=[]
+        series=[0]*20+[128,340,525]+[892]*20
+        for i,value in enumerate(series):
+            frame=np.zeros((H,W,3),np.uint8)
+            for (x,y),c in zip(digit_centers(DEFAULT_CENTER),str(value).rjust(3)):
+                if c==' ':
+                    continue
+                for segment in CODES[int(c)]:
+                    a,b=PROBES[ord(segment)-97]
+                    u,v=(3,1) if segment in 'adg' else (1,2)
+                    cv2.rectangle(frame,(x+a-u,y+b-v),(x+a+u,y+b+v),(0,0,255),-1)
+            actual,_=detect(frame,SimpleNamespace(digits=3,threshold=165,box=None))
+            self.assertEqual(actual,value)
+            result=punch.feed(actual,i/6)
+            if result:results.append(result)
+        self.assertEqual(results,[892])
+
     def test_video(self):
-        opts=SimpleNamespace(box=None,threshold=165,digits=3)
+        opts=SimpleNamespace(box=None,threshold=165,digits=3,scan=True)
         frame=cv2.imread(str(ROOT/'web/cam.webp'))
         crop=frame[60:353,1234:1572]
         self.assertIsNone(detect(crop,opts)[0])

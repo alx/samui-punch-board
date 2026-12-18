@@ -40,18 +40,26 @@ The last link is a read-only view in the private board. Its private browser-ente
 
 Press Ctrl+C to stop. Probe never inserts or pushes scores. Inspect .state/crop.png at night. It shows a 338 × 293 crop corresponding to x=69.3–88.3%, y=6–35.3% on the full frame. You can also use --probe --source clip.mp4. A covered machine should yield no reading. YouTube HTTP 403 or missing formats means the live feed could not be resolved. Check that the URL plays from your network and update Streamlink and yt-dlp with the pip command. The service reconnects with backoff.
 
-## Calibrate
+## Calibrate on lamai270
 
-Auto-detection picks the largest readable cluster. If the machine's fixed record, glare, camera angle or scrolling text interferes, measure a tight rectangle in crop.png around the changing digits only. Use X Y WIDTH HEIGHT in pixels. The following numbers are illustrative only.
+Default three-digit mode uses the fixed camera geometry measured from the open machine. The rightmost zero is near (150, 215) in the 338 × 293 crop. The other cells follow the tilted display. Two illuminated lamp regions can confirm opening even when the digits are unreadable. A panel light alone never records a punch.
 
-    .venv/bin/python collector.py --probe --box 96 138 84 34 --digits 3 --threshold 165
+For a new camera alignment, wait for the machine to idle at a single illuminated zero. Run from the repository root with the service running. The script opens a separate ten-second stream, samples twice a second and never publishes, records scores or restarts services.
 
-After testing, save the measured options and restart.
+    .venv/bin/python calibrate.py --apply && systemctl --user restart punch-board
+    journalctl --user -fu punch-board
 
-    echo 'OPTIONS=--box 96 138 84 34 --digits 3 --threshold 165' > .state/options
-    systemctl --user restart punch-board
+Live calibration requires at least five matching idle readings. Fit is limited to ±15 pixels of the reference position. Failure leaves the previous configuration untouched. If needed, use --seconds 30 or --backend yt-dlp. The script adjusts translation only. Changes to scale, perspective or digit spacing need a new reference.
 
-Clear .state/options to restore automatic detection. Use --digits 4 for four digits. A score needs a visible zero reset or at least two rising transitions, then about 1.4 seconds of stable digits. Consecutive identical scores need a new play sequence. Blinking, occlusion, rapid transitions or an idle animation can cause missed or spurious punches. Verify with a real nighttime clip before trusting the rankings. Timestamps reflect detection time including stream delay.
+Omit --apply for a preview. The local .state/calibration.png marks the lamps, score box and digit sample points. For a saved 16:9 screenshot or a raw 338 × 293 crop, one verified zero is sufficient.
+
+    .venv/bin/python calibrate.py --image .state/crop.png
+    cat .state/options
+    .venv/bin/python collector.py --probe
+
+The collector reads .state/calibration.json on startup. Remove any old --box, --scan or --digits 4 override from .state/options to use the calibrated decoder. Preserve unrelated options. To revert to the built-in centre, run .venv/bin/python calibrate.py --reset and restart the service. The old cluster algorithm remains available via --scan. Manual --box X Y WIDTH HEIGHT still uses the original rectangular reader.
+
+A score needs a visible zero reset or at least two rising transitions, then about 1.4 seconds of stable digits. Consecutive identical scores need a new play sequence. Blinking, occlusion, rapid transitions or an idle animation can cause missed or spurious punches. Verify with a real nighttime clip before trusting the rankings. Timestamps reflect detection time including stream delay.
 
 ## Operate
 
@@ -66,7 +74,7 @@ Back up .state/scores.db. It is the authoritative full history, excluded from Gi
 
 ## Machine availability and record photos
 
-The collector samples the fixed machine crop once per second. Six consecutive sightings of textured blue fabric indicate a closed machine. Recognizable digits over three samples indicate an open machine, including a zero display. An unreadable view eventually becomes unknown. This heuristic can be fooled by lighting or changing camera angles. A missing video signal does not count as a closure.
+The collector samples the fixed machine crop once per second. Six consecutive sightings of textured blue fabric indicate a closed machine. Recognizable digits or the uncovered illuminated panel over three samples indicate an open machine, including a zero display. An unreadable view eventually becomes unknown. This heuristic can be fooled by lighting or changing camera angles. A missing video signal does not count as a closure.
 
 The JSON machine object has a state of closed, open or unknown and observedAt in Unix milliseconds. The collector reports changes on its next publish cycle and refreshes the observation about every ten minutes. The website ignores observations older than twenty minutes. Rankings stay visible through closures.
 
