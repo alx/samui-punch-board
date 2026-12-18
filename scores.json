@@ -8,5 +8,9 @@
     "total": 0,
     "rows": []
   },
-  "lastPunch": null
+  "lastPunch": null,
+  "machine": {
+    "state": "closed",
+    "observedAt": 1797597063456
+  }
 }

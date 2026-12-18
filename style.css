@@ -5,3 +5,19 @@ main{width:min(1120px,93%);margin:auto;padding-bottom:40px}header,.brand,.clock,
 @media(max-width:800px){.grid{grid-template-columns:1fr}.records,.grid{gap:12px;margin-bottom:12px}article{padding:16px}.led{height:44px}article img{max-width:34%}}
 @media(max-width:550px){.clock{font-size:0;gap:0}.clock svg{display:none}.brand{font-size:22px}header{height:64px}.title{margin:22px 0}button{padding:10px;font-size:14px}small{font-size:12px;letter-spacing:.6px;gap:5px}small svg{width:16px}.sub{font-size:12px;min-height:28px}article{padding:12px}article img{height:48px;top:43px;right:4%}.led{height:29px;gap:2px}h1{font-size:39px}.bar,.controls,.row,footer{padding-inline:13px}.tabs button{padding:7px 10px}.records{gap:8px}h2{font-size:22px}.row{grid-template-columns:15% 19% 1fr 26px}.row button{padding:4px}.title button svg{width:17px}.clock b{font-size:13px}}
 @media(max-width:370px){article img{display:none}.title button{padding:9px 6px}.title button svg{display:none}.bar,.controls{padding-inline:9px}.tabs button{padding-inline:6px}.controls button{padding:8px}.clock b{margin-left:3px}}
+
+#machine{font:bold 14px Arial;padding:7px 10px;border-radius:20px;background:#303349;color:#d4d7e8}
+#machine[data-state=closed]{color:#ffcd8d;background:#462f22}
+#machine[data-state=open]{color:var(--cyan);background:#123735}
+.shot{padding:0;overflow:hidden;border:1px solid #ffffff55;background:#101427}
+article:has(.shot)>img{display:none}
+article .shot{position:absolute;right:5%;top:50%;transform:translateY(-50%);width:38%;aspect-ratio:4/3}
+.shot img{display:block;position:static;width:100%;height:100%;max-width:none;object-fit:cover;filter:none}
+.row span:first-child{display:flex;align-items:center;gap:6px}
+.row button.shot{width:38px;height:30px;padding:0;border-radius:5px}
+#capture{max-width:min(94vw,540px);padding:16px;background:#151728;color:white;border:1px solid #52556d;border-radius:16px}
+#capture::backdrop{background:#030611cf}
+#capture button{margin:0 0 12px auto}
+#picture{display:block;width:100%;border-radius:8px}
+#caption{margin-bottom:0}
+@media(max-width:550px){article .shot{top:46%;width:30%;right:4%}.row span:first-child{flex-wrap:wrap;gap:2px}.row button.shot{width:28px;height:22px}#machine{font-size:12px;padding:6px}.records article:has(.shot) .led{height:24px}}
