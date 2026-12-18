@@ -286,12 +286,39 @@ def write(page,data):
     os.replace(tmp,target)
     return True
 
+class PublishError(RuntimeError):
+    """An actionable diagnostic safe for the service journal."""
+
+
+def git_failure(exc):
+    # Avoid logging credentials, remote URLs, paths or arbitrary hook output.
+    error=(exc.stderr or '').lower()
+    hints=[
+        (('non-fast-forward','fetch first','failed to update ref','cannot lock ref'),
+         'branch advanced during sync, will fetch again'),
+        (('authentication failed','could not read username','permission denied','403','repository not found'),
+         'check GitHub access for the service user'),
+        (('could not resolve','unable to access','connection timed out','network is unreachable'),
+         'check network access to the Git remote'),
+        (('index.lock',),'another Git operation may be running'),
+        (('author identity unknown','unable to auto-detect email'),'configure Git user.name and user.email in site/'),
+    ]
+    detail=next((msg for keys,msg in hints if any(k in error for k in keys)),
+                'inspect git -C site status --short --branch')
+    return PublishError(f'git {exc.cmd[1]} exited {exc.returncode}: {detail}')
+
+
 def publish(page):
     def git(*args):
-        return sp.run(['git',*args],cwd=page,env={**os.environ,'GIT_TERMINAL_PROMPT':'0'},
-                      check=True,capture_output=True,text=True,timeout=60).stdout.strip()
+        try:
+            return sp.run(['git',*args],cwd=page,env={**os.environ,'GIT_TERMINAL_PROMPT':'0','LC_ALL':'C'},
+                          check=True,capture_output=True,text=True,timeout=60).stdout.strip()
+        except sp.CalledProcessError as exc:
+            raise git_failure(exc) from None
+        except sp.TimeoutExpired:
+            raise PublishError(f'git {args[0]} timed out after 60s') from None
     if Path(git('rev-parse','--show-toplevel')).resolve()!=page.resolve() or git('branch','--show-current')!='gh-pages':
-        raise RuntimeError('Expected independent gh-pages checkout inside site/')
+        raise PublishError('Expected independent gh-pages checkout inside site/')
     paths=['scores.json']
     if (page/'camera.jpg').is_file() and not (page/'camera.jpg').is_symlink():
         paths.append('camera.jpg')
@@ -304,8 +331,32 @@ def publish(page):
     git('add','--',*paths)
     if git('diff','--cached','--name-only','--',*paths):
         git('commit','--only','-m','Update punch rankings and machine state','--',*paths)
-    if git('rev-parse','HEAD')!=git('rev-parse','origin/gh-pages'):
-        git('push','origin','HEAD:gh-pages')
+    # Keep the local data commit even if offline or the remote moved.
+    git('fetch','--no-tags','origin','refs/heads/gh-pages:refs/remotes/origin/gh-pages')
+    head=git('rev-parse','HEAD')
+    upstream=git('rev-parse','origin/gh-pages')
+    if head==upstream:
+        return
+    base=git('merge-base',head,upstream)
+    def changed(tip):
+        return set(filter(None,git('diff','--no-renames','--name-only','-z',base,tip).split('\0')))
+    if changed(head)-set(paths):
+        raise PublishError('Unpublished non-collector files in site/. Review local commits.')
+    if base!=upstream:
+        static={'index.html','style.css','board.js','share.jpg','cam.webp','glove.svg',
+                'cup.svg','BarlowCondensed_700Bold_Italic.ttf','OFL.txt','.nojekyll'}
+        if changed(upstream)-static:
+            raise PublishError('Remote data or unknown files changed. Check for another publisher before syncing site/.')
+        if git('status','--porcelain','--untracked-files=normal'):
+            raise PublishError('Local edits in site/. Review before integrating the website update.')
+        # Only disjoint generated data and static assets reach this point.
+        # A normal merge keeps the original scores commit and never force-pushes.
+        git('merge','--no-edit','--no-autostash',upstream)
+        logging.info('Integrated website changes from gh-pages %s',upstream[:8])
+        if git('rev-parse','HEAD')==upstream:
+            return
+    git('push','origin','HEAD:gh-pages')
+    logging.info('Published gh-pages %s',git('rev-parse','--short','HEAD'))
 
 def sync(push, machine):
     db=database(STATE/'scores.db')
@@ -321,8 +372,11 @@ def sync(push, machine):
             if push and time.monotonic()>=due:
                 due=time.monotonic()+300
                 publish(PAGE)
+        except PublishError as exc:
+            logging.warning('Sync failed: %s. Retrying in 60s.',exc)
+            due=time.monotonic()+60
         except Exception as exc:
-            logging.warning('Sync failed (%s), will retry. Check Git credentials and branch.',type(exc).__name__)
+            logging.warning('Local score sync failed (%s), will retry.',type(exc).__name__)
         time.sleep(5)
 
 def pipe_streamlink(url):

@@ -191,6 +191,55 @@ class Tests(unittest.TestCase):
         p=Punch()
         values=[914]*20+[0]*6+[810]*35+[None]*20+[810]*20+[0]*6+[810]*20
         self.assertEqual([x for i,v in enumerate(values) if (x:=p.feed(v,i/6))],[810,810])
+    def test_git_failure_is_safe(self):
+        exc=sp.CalledProcessError(128,['git','push'],stderr='Authentication failed for https://secret@github.com/')
+        message=str(git_failure(exc))
+        self.assertIn('git push',message)
+        self.assertIn('GitHub access',message)
+        self.assertNotIn('secret',message)
+
+    def test_concurrent_pages(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            page=root/'site'
+            def cmd(*args):
+                return sp.check_output(['git','-c','user.name=Test','-c','user.email=test@example.org',*args],
+                                       cwd=root,text=True).strip()
+            cmd('init','--bare','-b','gh-pages','remote')
+            cmd('clone','remote','site')
+            for k,v in [('name','Test'),('email','test@example.org')]:
+                cmd('-C','site','config','user.'+k,v)
+            write(page,{})
+            cmd('-C','site','add','scores.json')
+            cmd('-C','site','commit','-m','Initial')
+            cmd('-C','site','push','-u','origin','gh-pages')
+            cmd('clone','remote','web')
+            def web_change(path,body):
+                (root/'web'/path).write_text(body)
+                cmd('-C','web','add',path)
+                cmd('-C','web','commit','-m','Website change')
+                cmd('-C','web','push')
+            web_change('index.html','Open Graph')
+            write(page,{'score':900})
+            cmd('-C','site','commit','-am','Previously rejected update')
+            old=cmd('-C','site','rev-parse','HEAD')
+            write(page,{'score':920})
+            publish(page)
+            cmd('-C','site','merge-base','--is-ancestor',old,'origin/gh-pages')
+            self.assertEqual(cmd('-C','remote','show','gh-pages:index.html'),'Open Graph')
+            self.assertEqual(json.loads(cmd('-C','remote','show','gh-pages:scores.json')),{'score':920})
+            cmd('-C','web','pull','--ff-only')
+            web_change('style.css','body{}')
+            publish(page)
+            self.assertEqual((page/'style.css').read_text(),'body{}')
+            web_change('scores.json','{"score":950}')
+            write(page,{'score':930})
+            with self.assertRaisesRegex(PublishError,'Remote data'):
+                publish(page)
+            self.assertEqual(json.loads((page/'scores.json').read_text()),{'score':930})
+            self.assertEqual(json.loads(cmd('-C','remote','show','gh-pages:scores.json')),{'score':950})
+            self.assertFalse((page/'.git/MERGE_HEAD').exists())
+
     def test_publish(self):
         db=database(':memory:')
         now=dt.datetime(2026,12,18,10,0,1,tzinfo=ICT)
