@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read the Koh Samui punch machine. No live video or signed URLs go to Git."""
 import argparse, datetime as dt, json, logging, os, select, sqlite3, subprocess as sp
+from collections import deque
 from contextlib import ExitStack, closing
 import sys, time, threading, uuid, fcntl
 from pathlib import Path
@@ -92,15 +93,112 @@ def database(path):
     db.execute('CREATE TABLE IF NOT EXISTS hits(id TEXT PRIMARY KEY,score INTEGER,at INTEGER)')
     db.execute('CREATE INDEX IF NOT EXISTS by_score ON hits(score DESC,at)')
     db.execute('CREATE INDEX IF NOT EXISTS by_time ON hits(at)')
+    db.execute('CREATE TABLE IF NOT EXISTS captures(id TEXT PRIMARY KEY, historic INTEGER, jpeg BLOB)')
     return db
 
-def snapshot(db,now):
+
+def player_jpeg(image):
+    # The crop covers the machine and mat. Discard frames after encoding.
+    image = image.copy()
+    gray = cv2.equalizeHist(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
+    for model in ('frontalface_default', 'profileface'):
+        detector = cv2.CascadeClassifier(cv2.data.haarcascades+'haarcascade_'+model+'.xml')
+        for flip in range(2 if model=='profileface' else 1):
+            view = cv2.flip(gray,1) if flip else gray
+            for x,y,w,h in detector.detectMultiScale(view,1.08,3,minSize=(16,16)):
+                if flip:
+                    x = image.shape[1]-x-w
+                roi=image[max(0,y-h//3):y+h+h//3, max(0,x-w//3):x+w+w//3]
+                roi[:] = cv2.GaussianBlur(roi,(0,0),max(9,w/4))
+    ok,encoded=cv2.imencode('.jpg',image,[cv2.IMWRITE_JPEG_QUALITY,85])
+    return encoded.tobytes() if ok else None
+
+
+def record(db, score, at, player):
+    day=dt.datetime.fromtimestamp(at/1000,ICT).replace(hour=0,minute=0,second=0,microsecond=0)
+    start=int(day.timestamp()*1000)
+    with db:
+        daily=db.execute('SELECT max(score) FROM hits WHERE at>=?',(start,)).fetchone()[0] or 0
+        key=str(uuid.uuid4())
+        if score>daily and player is not None:
+            best=db.execute('SELECT max(score) FROM hits').fetchone()[0] or 0
+            try:
+                jpeg=player_jpeg(player)
+            except (cv2.error,AttributeError,OSError):
+                logging.exception('Capture failed, keeping score')
+                jpeg=None
+            if jpeg:
+                db.execute('INSERT INTO captures VALUES(?,?,?)',(key,int(score>best),jpeg))
+        db.execute('INSERT INTO hits VALUES(?,?,?)',(key,score,at))
+    return key
+
+
+def export_photos(db,page):
+    for (key,) in db.execute('SELECT id FROM captures'):
+        path=page/'captures'/(str(uuid.UUID(key))+'.jpg')
+        if not path.exists():
+            path.parent.mkdir(exist_ok=True)
+            tmp=path.with_suffix('.tmp')
+            tmp.write_bytes(db.execute('SELECT jpeg FROM captures WHERE id=?',(key,)).fetchone()[0])
+            os.replace(tmp,path)
+
+def tarp_visible(frame):
+    """Look for blue fabric with distributed stripe/fold contrast in the fixed ROI."""
+    hue, sat, value = cv2.split(cv2.cvtColor(frame, cv2.COLOR_BGR2HSV))
+    blue = (hue >= 95) & (hue <= 135) & (sat >= 43) & (value >= 45)
+    # Check individual tiles so one bright edge or flat blue panel is insufficient.
+    def tiles(a):
+        return a[10:250,15:295].reshape(6,40,7,40)
+    coverage = tiles(blue).mean(axis=(1,3))
+    contrast = tiles(cv2.GaussianBlur(value,(5,5),0)).std(axis=(1,3))
+    return bool(blue.mean() >= .65 and ((coverage >= .6) & (contrast >= 7)).mean() >= .45)
+
+
+class Machine:
+    """One observation per second. Publish only stable states with limited heartbeats."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.reset()
+
+    def reset(self):
+        with self.lock:
+            self.state = self.candidate = 'unknown'
+            self.count = self.observed = self.reported = 0
+            self.last_signal = 0
+
+    def observe(self, covered, digits, now):
+        with self.lock:
+            signal = 'open' if digits else 'closed' if covered else 'unknown'
+            self.observed = now
+            self.count = self.count+1 if signal == self.candidate else 1
+            self.candidate = signal
+            if signal != 'unknown':
+                self.last_signal = now
+            if signal == 'unknown' and now-self.last_signal < 60:
+                return
+            if self.count >= (6 if signal == 'closed' else 3) and signal != self.state:
+                self.state = signal
+                self.reported = now
+
+    def status(self, now):
+        with self.lock:
+            if not self.observed or now-self.observed > 45:
+                return dict(state='unknown', observedAt=None)
+            if self.observed-self.reported >= 600:
+                self.reported = self.observed
+            return dict(state=self.state, observedAt=int(self.reported*1000) if self.reported else None)
+
+
+def snapshot(db,now,machine=None):
     day=now.astimezone(ICT).replace(hour=0,minute=0,second=0,microsecond=0)
     def top(start):
-        rows=db.execute('SELECT id,score,at FROM hits WHERE at>=? ORDER BY score DESC,at,id LIMIT 50',(start,))
+        rows=db.execute('SELECT hits.id,score,at,historic FROM hits LEFT JOIN captures USING(id) WHERE at>=? ORDER BY score DESC,at,hits.id LIMIT 50',(start,))
         return dict(total=db.execute('SELECT count(*) FROM hits WHERE at>=?',(start,)).fetchone()[0],
-                    rows=[dict(id=i,score=s,at=t,source='Reader') for i,s,t in rows])
-    return dict(day=day.date().isoformat(),today=top(int(day.timestamp()*1000)),all=top(0),
+                    rows=[dict(id=i,score=s,at=t,source='Reader',**(
+                        dict(photo=f'captures/{i}.jpg',dailyRecord=True,allTimeRecord=bool(h))
+                        if h is not None else {})) for i,s,t,h in rows])
+    status = machine.status(now.timestamp()) if machine else dict(state='unknown', observedAt=None)
+    return dict(machine=status,day=day.date().isoformat(),today=top(int(day.timestamp()*1000)),all=top(0),
                 lastPunch=db.execute('SELECT max(at) FROM hits').fetchone()[0])
 
 def write(page,data):
@@ -119,18 +217,29 @@ def publish(page):
                       check=True,capture_output=True,text=True,timeout=60).stdout.strip()
     if Path(git('rev-parse','--show-toplevel')).resolve()!=page.resolve() or git('branch','--show-current')!='gh-pages':
         raise RuntimeError('Expected independent gh-pages checkout inside site/')
-    git('add','--','scores.json')
-    if git('diff','--cached','--name-only','--','scores.json'):
-        git('commit','--only','-m','Update punch rankings','--','scores.json')
+    paths=['scores.json']
+    for path in (page/'captures').glob('*.jpg'):
+        try:
+            if str(uuid.UUID(path.stem))==path.stem and not path.is_symlink():
+                paths.append(str(path.relative_to(page)))
+        except ValueError:
+            continue
+    git('add','--',*paths)
+    if git('diff','--cached','--name-only','--',*paths):
+        git('commit','--only','-m','Update punch rankings and machine state','--',*paths)
     if git('rev-parse','HEAD')!=git('rev-parse','origin/gh-pages'):
         git('push','origin','HEAD:gh-pages')
 
-def sync(push):
+def sync(push, machine):
     db=database(STATE/'scores.db')
-    due=0
+    due=time.monotonic()+20  # allow the initial connection and classification
     while True:
         try:
-            if write(PAGE,snapshot(db,dt.datetime.now(ICT))):
+            with db:
+                db.execute('BEGIN')
+                data=snapshot(db,dt.datetime.now(ICT),machine)
+                export_photos(db,PAGE)
+            if write(PAGE,data):
                 logging.info('Updated scores.json')
             if push and time.monotonic()>=due:
                 due=time.monotonic()+300
@@ -164,7 +273,7 @@ def stop_child(proc):
     proc.stdout.close()
 
 
-def frames(source, backend='yt-dlp'):
+def frames(source, backend='yt-dlp', history=None):
     with ExitStack() as children:
         pipe = None
         if backend == 'streamlink':
@@ -177,30 +286,41 @@ def frames(source, backend='yt-dlp'):
             source = sp.check_output([sys.executable,'-m','yt_dlp','--no-playlist','--quiet',
                 '--compat-options','no-certifi','--js-runtimes','node','--socket-timeout','15',
                 '-f','bestvideo[height<=1080]/best','-g',source],timeout=90,text=True).splitlines()[0]
-        yield from decode_frames(source, pipe)
+        yield from decode_frames(source, pipe, history)
 
 
-def decode_frames(source, pipe):
+def decode_frames(source, pipe, history):
     # Coordinates relative to the 1780 x 1001 daytime reference.
     vf='fps=6,crop=iw*0.19:ih*0.293:iw*0.693:ih*0.06,scale=338:293'
+    width,height=W,H
+    if history is not None:
+        # Keep the original OCR resolution and synchronize a separate view of the player.
+        vf=('fps=6,split=2[a][b];[a]'+vf.split(',',1)[1]+',pad=338:360:0:0[led];'
+            '[b]crop=iw*0.50:ih*0.6667:iw*0.50:ih*0.12,scale=480:360[player];'
+            '[led][player]hstack=inputs=2')
+        width,height=W+480,360
+        history.clear()
     p=sp.Popen(['ffmpeg','-nostdin','-loglevel','error','-threads','2','-i',source,
                 '-an','-vf',vf,'-pix_fmt','bgr24','-f','rawvideo','pipe:1'],
                stdin=pipe,stdout=sp.PIPE,stderr=sp.DEVNULL,bufsize=0)
     try:
         while True:
             data=bytearray()
-            while len(data)<W*H*3:
+            while len(data)<width*height*3:
                 if not select.select([p.stdout],[],[],35)[0]:
                     raise TimeoutError()
-                chunk=os.read(p.stdout.fileno(),W*H*3-len(data))
+                chunk=os.read(p.stdout.fileno(),width*height*3-len(data))
                 if not chunk:
                     raise EOFError()
                 data.extend(chunk)
-            yield np.frombuffer(data,np.uint8).reshape(H,W,3)
+            pixels=np.frombuffer(data,np.uint8).reshape(height,width,3)
+            if history is not None:
+                history.append(pixels[:,W:].copy())
+            yield pixels[:H,:W]
     finally:
         stop_child(p)
 
-def sessions(source, backend):
+def sessions(source, backend, history=None):
     """Yield a fresh frame index for each connection. Never join two punches."""
     if not source.startswith('https://www.youtube.com/'):
         try:
@@ -214,7 +334,7 @@ def sessions(source, backend):
         for name in choices:
             logging.info('Connecting via %s', name)
             try:
-                for i, frame in enumerate(frames(source, name)):
+                for i, frame in enumerate(frames(source, name, history)):
                     if i == 0:
                         logging.info('Receiving video via %s', name)
                     if i == 60:
@@ -232,6 +352,7 @@ def main():
     parser.add_argument('--backend', choices=['auto','streamlink','yt-dlp'], default='auto',
                         help='YouTube reader (auto tries Streamlink then yt-dlp)')
     parser.add_argument('--push',action='store_true')
+    parser.add_argument('--no-photos',action='store_true',help='Disable new record captures')
     parser.add_argument('--probe',action='store_true',help='Only inspect frames and save local crop')
     parser.add_argument('--source',default=URL)
     parser.add_argument('--digits',type=int,choices=[3,4],default=3)
@@ -249,23 +370,34 @@ def main():
     if not PAGE.exists():
         import shutil
         shutil.copytree(ROOT/'web',PAGE)
+    machine = Machine()
     if not args.probe:
         lock=open(STATE/'collector.lock','w')
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         db=database(STATE/'scores.db')
-        threading.Thread(target=sync,args=(args.push,),daemon=True).start()
-    for i,frame in sessions(args.source, args.backend):
+        threading.Thread(target=sync,args=(args.push,machine),daemon=True).start()
+    history = None if args.probe or args.no_photos else deque(maxlen=16)
+    for i,frame in sessions(args.source, args.backend, history):
         if i == 0:
             detector = Punch()
+            machine.reset()
+            seen_led = False
+            covered = False
         v,box=detect(frame,args)
+        seen_led |= v is not None
+        if i%6 == 0:
+            covered = tarp_visible(frame)
+            machine.observe(covered, seen_led, time.time())
+            seen_led = False
+            if covered and v is None:
+                detector = Punch()
         result=detector.feed(v,i/6)
         if args.probe and (i%6==0 or result):
             cv2.imwrite(str(STATE/'crop.png'),frame)
-            logging.info('LED %s box %s punch %s',v,box,result)
+            logging.info('Machine %s LED %s box %s punch %s',machine.status(time.time())['state'],v,box,result)
         if result and not args.probe:
             now=int(time.time()*1000)
-            with db:
-                db.execute('INSERT INTO hits VALUES(?,?,?)',(str(uuid.uuid4()),result,now))
+            record(db,result,now,history[0] if history else None)
             logging.info('Punch %d',result)
 
 

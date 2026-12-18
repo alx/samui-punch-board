@@ -62,4 +62,16 @@ Clear .state/options to restore automatic detection. Use --digits 4 for four dig
 
 The computer must stay awake. Git uses the local gh login. If the desktop keyring is locked after logout, commits can queue until credentials are available. Keep a single writer. Never edit site/scores.json on GitHub since it is generated. If a non-fast-forward push fails, review site/ with git fetch and git status before reconciling changes. No credentials are embedded in the code.
 
-Back up .state/scores.db. It is the authoritative full history, excluded from Git. JSON contains the top 50 for today and all time, counts, Bangkok day and lastPunch in Unix milliseconds. The daily board clears at 00:00 ICT. An unchanged idle stream does not generate repeated commits. For local-only collection use .venv/bin/python collector.py without --push, then serve site/ with python3 -m http.server 8000 --directory site. Run .venv/bin/python -m unittest -v for offline tests.
+Back up .state/scores.db. It is the authoritative full history, excluded from Git. JSON contains the top 50 for today and all time, counts, Bangkok day and lastPunch in Unix milliseconds. The daily board clears at 00:00 ICT. Availability updates are batched alongside new scores. For local-only collection use .venv/bin/python collector.py without --push, then serve site/ with python3 -m http.server 8000 --directory site. Run .venv/bin/python -m unittest -v for offline tests.
+
+## Machine availability and record photos
+
+The collector samples the fixed machine crop once per second. Six consecutive sightings of textured blue fabric indicate a closed machine. Recognizable digits over three samples indicate an open machine, including a zero display. An unreadable view eventually becomes unknown. This heuristic can be fooled by lighting or changing camera angles. A missing video signal does not count as a closure.
+
+The JSON machine object has a state of closed, open or unknown and observedAt in Unix milliseconds. The collector reports changes on its next publish cycle and refreshes the observation about every ten minutes. The website ignores observations older than twenty minutes. Rankings stay visible through closures.
+
+A strict daily or all-time high saves one JPEG of the player area about 2.5 seconds before score confirmation. The daily and all-time boards share the image when the same punch sets both records. Select a thumbnail to enlarge it. Earlier records keep their photos in SQLite and the captures directory even after leaving the top 50. Ties and ordinary scores do not create photos. Pre-upgrade punches have no images.
+
+Record images are public on GitHub Pages and remain in Git history. Automatic blur covers detected frontal and profile faces but may miss faces, bystanders and other identifying details. Append --no-photos to OPTIONS in .state/options and restart the service to disable future captures. Only recent frames are buffered in memory. Back up .state/scores.db including its captures table.
+
+When updating a running installation after website changes, stop punch-board, fast-forward both the main checkout and the nested site/ gh-pages checkout, install requirements.txt, then restart. OpenCV 4.x provides the bundled face detectors.

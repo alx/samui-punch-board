@@ -9,7 +9,7 @@ class Tests(unittest.TestCase):
             with closing(sessions(URL,'auto')) as stream:
                 self.assertEqual(next(stream),(0,'first'))
                 self.assertEqual(next(stream),(1,'second'))
-            self.assertEqual(start.call_args_list,[call(URL,'streamlink'),call(URL,'yt-dlp')])
+            self.assertEqual(start.call_args_list,[call(URL,'streamlink',None),call(URL,'yt-dlp',None)])
 
     def test_forced_backend_retries(self):
         from unittest.mock import patch, call
@@ -17,7 +17,7 @@ class Tests(unittest.TestCase):
                 patch('collector.time.sleep') as sleep:
             with closing(sessions(URL,'streamlink')) as stream:
                 self.assertEqual(next(stream),(0,'frame'))
-            self.assertEqual(start.call_args_list,[call(URL,'streamlink')]*2)
+            self.assertEqual(start.call_args_list,[call(URL,'streamlink',None)]*2)
             sleep.assert_called_once_with(5)
 
     def test_streamlink_pipe(self):
@@ -34,13 +34,59 @@ class Tests(unittest.TestCase):
                 thread.start()
                 try:
                     url=f'hls://http://127.0.0.1:{server.server_port}/test.m3u8'
-                    with closing(frames(url,'streamlink')) as stream:
+                    history=deque(maxlen=16)
+                    with closing(frames(url,'streamlink',history)) as stream:
                         frame=next(stream)
                         self.assertEqual(frame.shape,(H,W,3))
+                        self.assertEqual(history[0].shape,(360,480,3))
                         self.assertGreater(frame[:,:,2].mean(),200)
                 finally:
                     server.shutdown()
                     thread.join()
+
+    def test_record_photos(self):
+        db=database(':memory:')
+        now=dt.datetime(2026,12,18,0,0,1,tzinfo=ICT)
+        at=int(now.timestamp()*1000)
+        img=np.full((360,480,3),90,np.uint8)
+        first=record(db,910,at-2000,img)
+        second=record(db,820,at,img)
+        record(db,820,at+1,img)
+        record(db,710,at+2,img)
+        data=snapshot(db,now)
+        self.assertTrue(data['all']['rows'][0]['allTimeRecord'])
+        self.assertFalse(data['today']['rows'][0]['allTimeRecord'])
+        self.assertNotIn('photo',data['today']['rows'][1])
+        new=record(db,960,at+3,img)
+        data=snapshot(db,now)
+        self.assertEqual(data['today']['rows'][0]['photo'],data['all']['rows'][0]['photo'])
+        with tempfile.TemporaryDirectory() as d:
+            export_photos(db,Path(d))
+            self.assertEqual({p.stem for p in (Path(d)/'captures').glob('*.jpg')},{first,second,new})
+            self.assertEqual(cv2.imread(str(Path(d)/data['today']['rows'][0]['photo'])).shape,img.shape)
+
+    def test_machine(self):
+        photo=cv2.imread(str(ROOT/'web/cam.webp'))[60:353,1234:1572]
+        self.assertTrue(tarp_visible(photo))
+        self.assertFalse(tarp_visible(np.full_like(photo,(180,120,70))))
+        m=Machine()
+        start=1700000000
+        for i in range(5):
+            m.observe(True,False,start+i)
+        self.assertEqual(m.status(start+4)['state'],'unknown')
+        m.observe(True,False,start+5)
+        self.assertEqual(m.status(start+5)['state'],'closed')
+        db=database(':memory:')
+        now=dt.datetime.fromtimestamp(start+5,ICT)
+        self.assertEqual(snapshot(db,now,m)['machine']['state'],'closed')
+        for i in range(6,9):
+            m.observe(True,True,start+i)
+        self.assertEqual(m.status(start+8)['state'],'open')
+        self.assertEqual(m.status(start+60)['state'],'unknown')
+        m.reset()
+        for i in range(100):
+            m.observe(False,False,start+i)
+        self.assertEqual(m.status(start+99)['state'],'unknown')
 
     def test_video(self):
         opts=SimpleNamespace(box=None,threshold=165,digits=3)
@@ -97,10 +143,14 @@ class Tests(unittest.TestCase):
             cmd('-C','site','add','scores.json')
             cmd('-C','site','commit','-m','Initial')
             cmd('-C','site','push','-u','origin','gh-pages')
+            key=record(db,980,stamp+100,np.full((360,480,3),110,np.uint8))
+            export_photos(db,page)
+            data=snapshot(db,now)
             self.assertTrue(write(page,data))
             publish(page)
             self.assertFalse(write(page,data))
             publish(page)
+            self.assertIn("captures/"+key+".jpg",cmd("-C","remote","ls-tree","-r","--name-only","gh-pages"))
             self.assertEqual(json.loads(cmd('-C','remote','show','gh-pages:scores.json')),data)
             self.assertEqual(cmd('-C','remote','rev-list','--count','gh-pages').strip(),'2')
 if __name__=='__main__':unittest.main()

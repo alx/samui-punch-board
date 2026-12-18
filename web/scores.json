@@ -1,1 +1,16 @@
-{"day":"","today":{"total":0,"rows":[]},"all":{"total":0,"rows":[]},"lastPunch":null}
+{
+  "day": "",
+  "today": {
+    "total": 0,
+    "rows": []
+  },
+  "all": {
+    "total": 0,
+    "rows": []
+  },
+  "lastPunch": null,
+  "machine": {
+    "state": "unknown",
+    "observedAt": null
+  }
+}
