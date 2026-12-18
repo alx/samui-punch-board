@@ -3,6 +3,39 @@ from types import SimpleNamespace
 from collector import *
 
 class Tests(unittest.TestCase):
+    def test_brief_false_cover(self):
+        machine=Machine()
+        for i in range(3):
+            machine.observe(False,True,100+i)
+        for i in range(29):
+            machine.observe(True,False,103+i)
+        self.assertEqual(machine.state,'open')
+        machine.observe(True,False,132)
+        self.assertEqual(machine.state,'closed')
+
+    def test_score_gaps(self):
+        for plateau,expected in [([882]*4+[None,None]+[882]*5,[882]),
+                                 ([882]*4+[None]*3+[882]*5,[]),
+                                 ([882]*4+[883]+[882]*5,[])]:
+            p=Punch()
+            values=[0]*6+plateau
+            self.assertEqual([x for i,v in enumerate(values) if (x:=p.feed(v,i/6))],expected)
+
+    def test_restore(self):
+        from recover import restore
+        db=database(':memory:')
+        when=dt.datetime(2026,12,18,21,21,2,tzinfo=ICT)
+        record(db,798,int(when.timestamp()*1000)-120000,None)
+        restore(db,882,when,b'photo')
+        self.assertEqual(snapshot(db,when)['today']['total'],1)
+        restore(db,882,when,b'photo',True)
+        with self.assertRaises(ValueError):
+            restore(db,882,when,b'photo',True)
+        data=snapshot(db,when)
+        self.assertEqual(data['today']['total'],2)
+        self.assertEqual(data['all']['rows'][0]['score'],882)
+        self.assertTrue(data['today']['rows'][0]['allTimeRecord'])
+
     def test_record_uses_confirmation_frame_and_matching_box(self):
         from unittest.mock import patch
         import collector

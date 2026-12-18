@@ -203,13 +203,19 @@ class Punch:
     def __init__(self):
         self.last = self.prev = None
         self.since = self.until = self.blank = self.sampled = -100.
-        self.count = self.rises = 0
+        self.count = self.rises = self.missing = 0
 
     def feed(self,v,t):
         if t-self.sampled>2:
             self.__init__()
         self.sampled=t
+        # Bridge at most two unreadable samples per positive plateau.
+        # Neither missing samples nor a conflicting digit can confirm a hit.
+        if v is None and self.last and self.missing<2:
+            self.missing+=1
+            return
         if v!=self.last:
+            self.missing=0
             self.since=t
             self.last=v
             self.count=0
@@ -231,7 +237,7 @@ class Punch:
             if self.rises>=2:
                 self.until=t+8
         self.prev=v
-        if t<=self.until and t-self.since>=1.4 and self.count>=6:
+        if t<=self.until and t-self.since>=1.4 and self.count>=8:
             self.until=-100
             self.rises=0
             return v
@@ -421,7 +427,10 @@ class Machine:
                 self.last_signal = now
             if signal == 'unknown' and now-self.last_signal < 60:
                 return
-            if self.count >= (6 if signal == 'closed' else 3) and signal != self.state:
+            required=3
+            if signal=='closed':
+                required=30 if self.state=='open' else 6
+            if self.count >= required and signal != self.state:
                 self.state = signal
                 self.reported = now
 
@@ -711,7 +720,7 @@ def main():
             if previous!=machine.state:
                 logging.info('Machine %s (panel=%s, covered=%s, LED=%s)',machine.state,illuminated,covered,v)
             seen_led = False
-            if covered and v is None:
+            if previous!='closed' and machine.state=='closed':
                 detector = Punch()
         result=detector.feed(v,i/6)
         if args.probe and (i%6==0 or result):

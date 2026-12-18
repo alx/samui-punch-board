@@ -63,7 +63,7 @@ Omit --apply for a preview. The local .state/calibration.png marks the lamps, sc
 
 The collector reads .state/calibration.json on startup. Remove any old --box, --scan or --digits 4 override from .state/options to use the calibrated decoder. Preserve unrelated options. To revert to the built-in centre, run .venv/bin/python calibrate.py --reset and restart the service. The old cluster algorithm remains available via --scan. Manual --box X Y WIDTH HEIGHT still uses the original rectangular reader.
 
-A score needs a visible zero reset or at least two rising transitions, then about 1.4 seconds of stable digits. Consecutive identical scores need a new play sequence. Blinking, occlusion, rapid transitions or an idle animation can cause missed or spurious punches. Verify with a real nighttime clip before trusting the rankings. Timestamps reflect detection time including stream delay.
+A score needs a visible zero reset or at least two rising transitions, then at least 1.4 seconds of stable digits with eight or more matching readings. Up to two unreadable frames are tolerated. A different number restarts confirmation. Consecutive identical scores need a new play sequence. Blinking, occlusion, rapid transitions or an idle animation can cause missed or spurious punches. Verify with a real nighttime clip before trusting the rankings. Timestamps reflect detection time including stream delay.
 
 ## Operate
 
@@ -76,9 +76,15 @@ The computer must stay awake. Git uses the local gh login. If the desktop keyrin
 
 Back up .state/scores.db. It is the authoritative full history, excluded from Git. JSON contains the top 50 for today and all time, counts, Bangkok day and lastPunch in Unix milliseconds. The daily board clears at 10:00 ICT. Each session spans midnight. The day field names the date the session began, and temporary closures only change availability. Availability updates are batched alongside new scores. For local-only collection use .venv/bin/python collector.py without --push, then serve site/ with python3 -m http.server 8000 --directory site. Run .venv/bin/python -m unittest -v for offline tests.
 
+## Recover a missed record
+
+Run on the collector host using a full 16:9 screenshot with a verified final score and Thai local time. The command previews by default. Add --apply to store the score and a face-blurred player crop for publication by the running service. It refuses mismatched digits, duplicate scores within one minute and scores that were not daily records at the supplied time. Existing hits and images remain intact.
+
+    .venv/bin/python recover.py screenshot.webp 882 '2026-12-18 21:21:02'
+
 ## Machine availability and record photos
 
-The collector samples the fixed machine crop once per second. Six consecutive sightings of textured blue fabric indicate a closed machine. Recognizable digits or the uncovered illuminated panel over three samples indicate an open machine, including a zero display. An unreadable view eventually becomes unknown. This heuristic can be fooled by lighting or changing camera angles. A missing video signal does not count as a closure.
+The collector samples the fixed machine crop once per second. Closing an open machine requires 30 consecutive observations of textured blue fabric. At startup six are sufficient. Recognizable digits or the uncovered illuminated panel over three samples indicate an open machine, including a zero display. An unreadable view eventually becomes unknown. This heuristic can be fooled by lighting or changing camera angles. A missing video signal does not count as a closure.
 
 The JSON machine object has a state of closed, open or unknown and observedAt in Unix milliseconds. The collector reports changes on its next publish cycle and refreshes the observation about every ten minutes. The website ignores observations older than twenty minutes. Rankings stay visible through closures.
 
