@@ -58,6 +58,45 @@ class Tests(unittest.TestCase):
         self.assertEqual(new['today']['total'],0)
         self.assertEqual(new['all']['total'],2)
 
+    def test_yunet_reference_and_cache(self):
+        image=cv2.imread(str(ROOT/'web/cam.webp'))
+        crop=cv2.resize(image[187:787,890:],(480,360))
+        np.testing.assert_array_equal(blur_faces(crop),crop)
+        self.assertIs(face_detector(),face_detector())
+
+    def test_face_mask_and_display(self):
+        from unittest.mock import patch
+        image=np.random.default_rng(42).integers(0,256,(360,480,3),dtype=np.uint8)
+        original=image.copy()
+        box=(100,150,80,30)
+        x1,y1,x2,y2=display_rect(box,480,360)
+        self.assertTrue(x1<260<x2 and y1<56<y2)
+        with patch('collector.face_detector') as get:
+            get.return_value.detect.return_value=(1,[
+                [215,10,90,100,.95], [10,10,70,70,.85], [300,300,10,10,.99]])
+            out=blur_faces(image,box)
+        np.testing.assert_array_equal(image,original)
+        np.testing.assert_array_equal(out[y1:y2,x1:x2],image[y1:y2,x1:x2])
+        np.testing.assert_array_equal(out[:,:150],image[:,:150])
+        np.testing.assert_array_equal(out[280:],image[280:])
+        self.assertFalse(np.array_equal(out[75:85,250:270],image[75:85,250:270]))
+
+    def test_old_camera_refreshes_once(self):
+        db=database(':memory:')
+        db.execute('INSERT INTO camera VALUES(1,1000,?)',(b'old jpeg',))
+        img=np.zeros((360,480,3),np.uint8)
+        self.assertTrue(update_camera(db,2000,img))
+        self.assertFalse(update_camera(db,3000,img))
+        self.assertEqual(snapshot(db,dt.datetime.now(ICT))['camera']['capturedAt'],2000)
+
+    def test_missing_model_skips_photo_but_keeps_score(self):
+        from unittest.mock import patch
+        db=database(':memory:')
+        with patch('collector.face_detector',side_effect=OSError('missing')),self.assertLogs(level='ERROR'):
+            record(db,900,1234567,np.zeros((360,480,3),np.uint8))
+        self.assertEqual(db.execute('SELECT score FROM hits').fetchone(),(900,))
+        self.assertEqual(db.execute('SELECT count(*) FROM captures').fetchone(),(0,))
+
     def test_hourly_camera(self):
         db=database(':memory:')
         now=dt.datetime(2026,12,18,19,0,tzinfo=ICT)

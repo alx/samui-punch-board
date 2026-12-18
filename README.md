@@ -74,10 +74,16 @@ A strict daily or all-time high saves one JPEG of the player area about 2.5 seco
 
 Record images are public on GitHub Pages and remain in Git history. Automatic blur covers detected frontal and profile faces but may miss faces, bystanders and other identifying details. Append --no-photos to OPTIONS in .state/options and restart the service to disable future captures. Only recent frames are buffered in memory. Back up .state/scores.db including its captures table.
 
-When updating a running installation after website changes, stop punch-board, fast-forward both the main checkout and the nested site/ gh-pages checkout, install requirements.txt, then restart. OpenCV 4.x provides the bundled face detectors.
+When updating a running installation after website changes, stop punch-board, fast-forward both the main checkout and the nested site/ gh-pages checkout, install requirements.txt, then restart. OpenCV 4.x runs the bundled YuNet model locally.
 
 ## Hourly camera
 
 The first available video frame in each Thailand clock hour updates camera.jpg and camera.capturedAt (Unix milliseconds). The first run captures immediately. The latest image survives restarts in SQLite and ships with the next Git batch. No extra stream connection is needed. The website refreshes the still without interrupting playback and flags images older than 75 minutes. The static cover appears until the first capture. The same face blur and --no-photos option apply. The image is overwritten each hour, but old versions remain in public Git history.
 
 The camera credit links to [The Real Samui Webcam](https://www.youtube.com/@TheRealSamuiWebcam). The embedded 96px channel avatar comes from the channel’s YouTube profile.
+
+## Face blur
+
+The [OpenCV Zoo YuNet model](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) is included in models/ under its [MIT license](models/LICENSE). The collector verifies the March 2023 ONNX file against its SHA-256 before use. No extra model download is needed. A missing or corrupt detector skips new images while retaining scores.
+
+Hourly and record photos use a 0.90 confidence threshold and compact oval masks. The collector preserves the configured --box or the recognized LED box from the matching frame. Keep calibration tight. Face detection can miss small, obscured or side-facing subjects, and anyone crossing the protected display area may remain visible. The first new frame after upgrading replaces the previous camera still. Existing record photos and Git history are unchanged.

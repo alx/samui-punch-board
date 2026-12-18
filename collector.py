@@ -3,6 +3,8 @@
 import argparse, datetime as dt, json, logging, os, select, sqlite3, subprocess as sp
 from collections import deque
 from contextlib import ExitStack, closing
+import hashlib
+from functools import lru_cache
 import sys, time, threading, uuid, fcntl
 from pathlib import Path
 import cv2
@@ -95,22 +97,60 @@ def database(path):
     db.execute('CREATE INDEX IF NOT EXISTS by_time ON hits(at)')
     db.execute('CREATE TABLE IF NOT EXISTS captures(id TEXT PRIMARY KEY, historic INTEGER, jpeg BLOB)')
     db.execute('CREATE TABLE IF NOT EXISTS camera(slot INTEGER PRIMARY KEY CHECK(slot=1), at INTEGER, jpeg BLOB)')
+    db.execute('CREATE TABLE IF NOT EXISTS camera_version(slot INTEGER PRIMARY KEY, version TEXT)')
     return db
 
 
-def player_jpeg(image):
-    # The crop covers the machine and mat. Discard frames after encoding.
-    image = image.copy()
-    gray = cv2.equalizeHist(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
-    for model in ('frontalface_default', 'profileface'):
-        detector = cv2.CascadeClassifier(cv2.data.haarcascades+'haarcascade_'+model+'.xml')
-        for flip in range(2 if model=='profileface' else 1):
-            view = cv2.flip(gray,1) if flip else gray
-            for x,y,w,h in detector.detectMultiScale(view,1.08,3,minSize=(16,16)):
-                if flip:
-                    x = image.shape[1]-x-w
-                roi=image[max(0,y-h//3):y+h+h//3, max(0,x-w//3):x+w+w//3]
-                roi[:] = cv2.GaussianBlur(roi,(0,0),max(9,w/4))
+@lru_cache(maxsize=1)
+def face_detector():
+    model=ROOT/'models/face_detection_yunet_2023mar.onnx'
+    if hashlib.sha256(model.read_bytes()).hexdigest() != '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4':
+        raise OSError('Invalid YuNet model. Restore models/ from Git.')
+    return cv2.FaceDetectorYN.create(str(model),'',(480,360),0.90,0.30,5000)
+
+
+def display_rect(box,width,height):
+    # Map the OCR box through the two normalized crops used in decode_frames.
+    x,y,w,h=box
+    def horizontal(u):
+        return round(width*(0.693+0.19*u/W-0.50)/0.50)
+    def vertical(v):
+        return round(height*(0.06+0.293*v/H-0.12)/0.6667)
+    return (max(0,horizontal(x)-1), max(0,vertical(y)-1),
+            min(width,horizontal(x+w)+1), min(height,vertical(y+h)+1))
+
+
+def blur_faces(image,box=None):
+    height,width=image.shape[:2]
+    detector=face_detector()
+    detector.setInputSize((width,height))
+    _,faces=detector.detect(image)
+    if faces is None:
+        return image
+    result=image.copy()
+    for face in faces:
+        x,y,w,h=face[:4]
+        if face[-1]<0.90 or min(w,h)<16:
+            continue
+        x1,y1=max(0,int(x-.1*w)),max(0,int(y-.1*h))
+        x2,y2=min(width,round(x+1.1*w)),min(height,round(y+1.1*h))
+        if x1>=x2 or y1>=y2:
+            continue
+        roi=result[y1:y2,x1:x2]
+        mask=np.zeros(roi.shape[:2],np.uint8)
+        cv2.ellipse(mask,(round(x+w/2)-x1,round(y+h/2)-y1),
+                    (round(.60*w),round(.60*h)),0,0,360,255,-1)
+        blurred=cv2.GaussianBlur(roi,(0,0),max(6,w/5))
+        cv2.copyTo(blurred,mask,roi)
+    if box is not None:
+        x1,y1,x2,y2=display_rect(box,width,height)
+        if x2>x1 and y2>y1:
+            result[y1:y2,x1:x2]=image[y1:y2,x1:x2]
+    return result
+
+
+def player_jpeg(image,box=None):
+    image=blur_faces(image,box)
     ok,encoded=cv2.imencode('.jpg',image,[cv2.IMWRITE_JPEG_QUALITY,85])
     return encoded.tobytes() if ok else None
 
@@ -121,7 +161,7 @@ def session_start(now):
     return start if local>=start else start-dt.timedelta(days=1)
 
 
-def record(db, score, at, player):
+def record(db, score, at, player, box=None):
     day=session_start(dt.datetime.fromtimestamp(at/1000,ICT))
     start=int(day.timestamp()*1000)
     with db:
@@ -130,7 +170,7 @@ def record(db, score, at, player):
         if score>daily and player is not None:
             best=db.execute('SELECT max(score) FROM hits').fetchone()[0] or 0
             try:
-                jpeg=player_jpeg(player)
+                jpeg=player_jpeg(player,box)
             except (cv2.error,AttributeError,OSError):
                 logging.exception('Capture failed, keeping score')
                 jpeg=None
@@ -140,19 +180,20 @@ def record(db, score, at, player):
     return key
 
 
-def update_camera(db,at,image):
+def update_camera(db,at,image,box=None):
     # Thailand has a whole-hour offset. UTC and ICT hours start at the same instant.
-    last=db.execute('SELECT at FROM camera WHERE slot=1').fetchone()
+    last=db.execute("SELECT at FROM camera JOIN camera_version USING(slot) WHERE slot=1 AND version='yunet-v1'").fetchone()
     if last and last[0]//3600000 >= at//3600000:
         return False
     try:
-        jpeg=player_jpeg(image)
+        jpeg=player_jpeg(image,box)
     except (cv2.error,AttributeError,OSError):
         logging.exception('Camera snapshot failed')
         return False
     if not jpeg:
         return False
     with db:
+        db.execute("INSERT OR REPLACE INTO camera_version VALUES(1,'yunet-v1')")
         db.execute('INSERT OR REPLACE INTO camera VALUES(1,?,?)',(at,jpeg))
     return True
 
@@ -413,19 +454,22 @@ def main():
         db=database(STATE/'scores.db')
         threading.Thread(target=sync,args=(args.push,machine),daemon=True).start()
     history = None if args.probe or args.no_photos else deque(maxlen=16)
+    boxes=deque(maxlen=16)
     camera_due=0
     for i,frame in sessions(args.source, args.backend, history):
-        if history and i%6==0 and time.time()>=camera_due:
-            now=time.time()
-            if update_camera(db,int(now*1000),history[-1]):
-                logging.info('Saved hourly machine camera snapshot')
-            camera_due=min(now+60,(int(now)//3600+1)*3600)
         if i == 0:
             detector = Punch()
             machine.reset()
+            boxes.clear()
             seen_led = False
             covered = False
         v,box=detect(frame,args)
+        boxes.append(args.box or box)
+        if history and i%6==0 and time.time()>=camera_due:
+            now=time.time()
+            if update_camera(db,int(now*1000),history[-1],boxes[-1]):
+                logging.info('Saved hourly machine camera snapshot')
+            camera_due=min(now+60,(int(now)//3600+1)*3600)
         seen_led |= v is not None
         if i%6 == 0:
             covered = tarp_visible(frame)
@@ -439,7 +483,7 @@ def main():
             logging.info('Machine %s LED %s box %s punch %s',machine.status(time.time())['state'],v,box,result)
         if result and not args.probe:
             now=int(time.time()*1000)
-            record(db,result,now,history[0] if history else None)
+            record(db,result,now,history[0] if history else None,boxes[0])
             logging.info('Punch %d',result)
 
 
