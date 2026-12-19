@@ -1,11 +1,11 @@
 {
   "camera": {
     "image": "camera.jpg",
-    "capturedAt": 1797688801426
+    "capturedAt": 1797692402302
   },
   "machine": {
     "state": "open",
-    "observedAt": 1797691908159
+    "observedAt": 1797692512985
   },
   "day": "2026-12-19",
   "today": {
