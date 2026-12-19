@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-let data, period='today', loading=false,day;
+let data, period='today', loading=false,day,autoTab=true;
 const zone={timeZone:'Asia/Bangkok'};
 const date=t=>new Date(t).toLocaleDateString('sv-SE',zone);
 const sessionDay=t=>date(t-10*3600000);
@@ -10,7 +10,7 @@ const paths=['4,0 30,0 25,5 9,5','33,2 33,26 28,23 28,7','33,30 33,54 28,49 28,3
 const codes=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg'];
 let currentImage=0,requestedImage=0;
 function cameraStatus(){
- const button=$('play'),info=$('camtime');
+ const button=$('play');
  if(!button)return;
  const at=data?.camera?.capturedAt;
  if(Number.isSafeInteger(at)&&at>0&&at!==currentImage&&at!==requestedImage){
@@ -20,26 +20,23 @@ function cameraStatus(){
    if(requestedImage!==at)return;
    currentImage=at;
    button.style.backgroundImage='linear-gradient(#05071b22,#05071b88),url("./camera.jpg?t='+at+'")';
-   cameraStatus();
   };
   image.onerror=()=>{if(requestedImage===at)requestedImage=0};
   image.src='./camera.jpg?t='+at;
  }
- if(currentImage){
-  const stale=Date.now()-currentImage>75*60000;
-  info.classList.toggle('stale',stale);
-  info.textContent=(stale?'Last available':'Hourly capture')+' · '+stamp(currentImage)+' ICT';
- }
 }
-function machineStatus(){
+function machineState(){
  const m=data?.machine, now=Date.now();
  const fresh=Number.isSafeInteger(m?.observedAt)&&m.observedAt<=now+60000&&now-m.observedAt<1200000;
- const state=fresh&&['closed','open'].includes(m.state)?m.state:'unknown';
- const badge=$('machine');
+ return fresh&&['closed','open'].includes(m.state)?m.state:'unknown';
+}
+function machineStatus(){
+ const state=machineState(),badge=$('machine');
  if(badge.dataset.state!==state){
   badge.dataset.state=state;
   badge.textContent={closed:'Closed · Covered',open:'Open',unknown:'Status unknown'}[state];
  }
+ const m=data?.machine;
  badge.title=m?.observedAt?'Last observation '+stamp(m.observedAt)+' ICT':'Waiting for the collector';
 }
 function photo(hit){
@@ -58,9 +55,10 @@ function photo(hit){
 }
 function render(){
  machineStatus();
- document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===period)));
  const empty={rows:[],total:0};
  const groups={today:data?.day===sessionDay(Date.now())?data.today:empty,all:data?.all||empty};
+ if(autoTab&&machineState()==='open'&&!groups.today.rows.length)period='all';
+ document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===period)));
  for(const k of ['today','all']){
   const hit=groups[k].rows[0],value=String(hit?.score||'---');
   const card=$(k).closest('article'),shot=photo(hit);
@@ -97,21 +95,17 @@ async function refresh(){
   }
   if(JSON.stringify(data)!==JSON.stringify(next)){data=next;render()}
   cameraStatus();
-  $('notice').textContent='Checked '+clock(Date.now())+' ICT · Every 30s';
- }catch{$('notice').textContent='Refresh failed · Retrying in 30s'}
+ }catch{}
  finally{loading=false}
 }
 function tick(){
  machineStatus();
- $('time').textContent=clock(Date.now())+' ICT';
  const d=sessionDay(Date.now());if(day!==d){day=d;render();refresh()}
 }
-document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{period=b.dataset.key;render()});
+document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{autoTab=false;period=b.dataset.key;render()});
 $('play').onclick=()=>{
- $('camtime').textContent='YouTube stream';
  const el=document.createElement('iframe');el.title='SIN Punch Machine';el.allow='autoplay; fullscreen';
  el.src='https://www.youtube.com/embed/UNbOvsRAx9U?autoplay=1&mute=1';$('play').replaceWith(el);
 };
-$('refresh').onclick=refresh;
 tick();setInterval(tick,1000);setInterval(refresh,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
