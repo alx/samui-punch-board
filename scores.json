@@ -5,7 +5,7 @@
   },
   "machine": {
     "state": "open",
-    "observedAt": 1797703052558
+    "observedAt": 1797703654427
   },
   "day": "2026-12-19",
   "today": {
@@ -151,15 +151,6 @@
         "allTimeRecord": false
       },
       {
-        "id": "708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c",
-        "score": 798,
-        "at": 1797603482708,
-        "source": "Reader",
-        "photo": "captures/708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c.jpg",
-        "dailyRecord": true,
-        "allTimeRecord": true
-      },
-      {
         "id": "8a70ec43-e791-4b92-a9f1-c0c9d7afef45",
         "score": 788,
         "at": 1797611213946,
@@ -230,6 +221,15 @@
         "photo": "captures/3dbd069b-cb72-439b-9170-4ee2ecef71ae.jpg",
         "dailyRecord": false,
         "allTimeRecord": false
+      },
+      {
+        "id": "708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c",
+        "score": 738,
+        "at": 1797603482708,
+        "source": "Reader",
+        "photo": "captures/708d5ad0-b3d0-4938-b0bb-b5e3683c6b5c.jpg",
+        "dailyRecord": true,
+        "allTimeRecord": true
       },
       {
         "id": "cc48c232-0d17-40cf-842e-0a2c351c2d57",
